@@ -1,139 +1,60 @@
-// Recipes, placement validation and camp interactions.
-import { distance, TUNE } from './config.js';
-import { blocked } from './world.js';
-import { floater, burst } from './effects.js';
-import { CYCLE } from './config.js';
-export const RECIPES = [{
-        name: 'Campfire', cost: {
-            Wood: 5, Stone: 3
-        }, hint: 'Light, warmth & cooking', key: 'F'
-    }, {
-        name: 'Torch', cost: {
-            Wood: 2
-        }, hint: 'A small, lasting beacon', key: 'T'
-    }, {
-        name: 'Spear', cost: {
-            Wood: 4, Stone: 3
-        }, hint: 'Long reach · 36 damage', key: 'R'
-    }, {
-        name: 'Wall', label: 'Wooden Wall', cost: {
-            Wood: 3
-        }, hint: 'Blocks Husks · 100 strength', key: 'W'
-    }, {
-        name: 'Tent', cost: {
-            Wood: 8, Stone: 4
-        }, hint: 'Sleep & shelter nearby fires', key: 'G'
-    }];
-export function canAfford(s, r) {
-    return Object.entries(r.cost).every(([k, v]) => s.inventory[k] >= v);
-}
+import { TUNING, distance } from './config.js';
+import { blocked, nearby } from './world.js';
+import { notify, label, burst } from './effects.js';
+import { eatSelected } from './player.js';
+import { sleepUntilDawn } from './daylight.js';
+import { sound } from './audio.js';
+
+export const RECIPES = [
+  { name: 'Campfire', kind: 'Campfire', cost: { Wood: 5, Stone: 3 }, purpose: 'A circle of warmth. Feed it to keep the dark away.' },
+  { name: 'Torch', kind: 'Torch', cost: { Wood: 2 }, purpose: 'A small, lasting light. Husks do not fear it.' },
+  { name: 'Spear', kind: 'Spear', cost: { Wood: 4, Stone: 3 }, purpose: 'Longer reach. A decisive 36 damage.' },
+  { name: 'Wooden Wall', kind: 'Wall', cost: { Wood: 3 }, purpose: 'A little time between you and their teeth.' },
+  { name: 'Tent', kind: 'Tent', cost: { Wood: 8, Stone: 4 }, purpose: 'Shelter the fire. Sleep through night for 28 hunger.' },
+];
+export function affordable(s, recipe) { return Object.entries(recipe.cost).every(([name, count]) => s.inventory[name] >= count); }
+function spend(s, recipe) { for (const [name, count] of Object.entries(recipe.cost)) s.inventory[name] -= count; }
 export function craft(s, index) {
-    const r = RECIPES[index];
-    if (!r || !canAfford(s, r) || (r.name === 'Spear' && s.player.spear)) {
-        s.events.push('deny');
-        return;
-    }
-    if (r.name === 'Spear') {
-        for (const [k, v] of Object.entries(r.cost))
-            s.inventory[k] -= v;
-        s.player.spear = true;
-        s.player.slot = 0;
-        floater(s, 'Spear forged', s.player.x, s.player.y - 55);
-        s.events.push('craft');
-        return;
-    }
-    s.placing = r;
-    s.craftOpen = false;
+  const recipe = RECIPES[index];
+  if (!recipe || !affordable(s, recipe)) { notify(s, 'Gather more supplies for this recipe.'); return false; }
+  if (recipe.kind === 'Spear') {
+    if (s.player.spear) { notify(s, 'Your spear is already equipped.'); return false; }
+    spend(s, recipe); s.player.spear = true; s.player.slot = 2; sound('craft');
+    notify(s, 'Spear equipped · longer reach, 36 damage'); return true;
+  }
+  s.placing = recipe; s.craftOpen = false;
+  notify(s, 'Choose a clear spot nearby · click to place · Esc to cancel'); return true;
 }
-export function placementPoint(s, pointer) {
-    return {
-        x: Math.round((pointer.x + s.camera.x - 640) / 20) * 20, y: Math.round((pointer.y + s.camera.y - 360) / 20) * 20
-    };
+export function canPlace(s, point) {
+  return !!s.placing && distance(s.player, point) <= TUNING.reach &&
+    !blocked(s, point.x, point.y, s.placing.kind === 'Tent' ? 42 : 25) &&
+    !s.structures.some(b => distance(b, point) < (s.placing.kind === 'Tent' || b.kind === 'Tent' ? 66 : 42)) && distance(s.player, point) > 30;
 }
-export function canPlace(s, p) {
-    return distance(s.player, p) < 195 && distance(s.player, p) > 35 && !blocked(s, p.x, p.y, 22) && !s.structures.some(o => distance(o, p) < (o.kind === 'Tent' ? 76 : 48));
+export function place(s, point) {
+  const recipe = s.placing;
+  if (!recipe || !canPlace(s, point) || !affordable(s, recipe)) { notify(s, 'Find a clear spot within reach.'); return false; }
+  spend(s, recipe);
+  s.structures.push({ kind: recipe.kind, x: point.x, y: point.y, hp: recipe.kind === 'Wall' ? 150 : 100, fuel: recipe.kind === 'Campfire' ? 110 : 0 });
+  if (recipe.kind === 'Torch') s.player.torch = true;
+  burst(s, point.x, point.y, '#d6c18b', 14); sound('craft'); s.placing = null;
+  return true;
 }
-export function place(s, p) {
-    if (!s.placing || !canAfford(s, s.placing) || !canPlace(s, p))
-        return false;
-    for (const [k, v] of Object.entries(s.placing.cost))
-        s.inventory[k] -= v;
-    s.structures.push({
-        kind: s.placing.name, x: p.x, y: p.y, fuel: TUNE.fireFuel, hp: 100
-    });
-    burst(s, p.x, p.y, '#cba16b', 18);
-    floater(s, `${s.placing.label || s.placing.name} built`, p.x, p.y - 60);
-    s.placing = null;
-    s.events.push('craft');
-    return true;
-}
-export function nearbyInteraction(s) {
-    const p = s.player;
-    const fire = s.structures.filter(o => o.kind === 'Campfire' && distance(o, p) < 110).sort((a, b) => distance(a, p) - distance(b, p))[0];
-    const tent = s.structures.find(o => o.kind === 'Tent' && distance(o, p) < 100);
-    if (fire && fire.fuel > 0 && s.inventory['Raw Meat'] > 0)
-        return {
-            kind: 'cook', object: fire, text: 'E  Cook meat  ·  1 raw → 1 cooked'
-        };
-    if (fire && fire.fuel < 108 && s.inventory.Wood > 0)
-        return {
-            kind: 'feed', object: fire, text: 'E  Feed fire  ·  1 wood → +32 fuel'
-        };
-    if (tent && ['Night', 'Dusk'].includes(s.phase))
-        return {
-            kind: 'sleep', object: tent, text: 'E  Sleep until dawn  ·  −28 hunger'
-        };
-    if (fire)
-        return {
-            kind: 'info', object: fire, text: fire.fuel > 0 ? 'Rest by the fire to heal  ·  E feeds wood' : 'E  Relight fire  ·  1 wood'
-        };
-    return null;
-}
+export const eat = eatSelected;
 export function interact(s) {
-    const a = nearbyInteraction(s);
-    if (!a)
-        return;
-    if (a.kind === 'cook') {
-        s.inventory['Raw Meat']--;
-        s.inventory['Cooked Meat']++;
-        floater(s, '+1 Cooked Meat', s.player.x, s.player.y - 52);
-        s.events.push('craft');
-    }
-    else if (a.kind === 'feed' || a.kind === 'info' && s.inventory.Wood > 0) {
-        s.inventory.Wood--;
-        a.object.fuel = Math.min(140, a.object.fuel + TUNE.feedFuel);
-        floater(s, '+32 Fire fuel', a.object.x, a.object.y - 42);
-        s.events.push('fire');
-    }
-    else if (a.kind === 'sleep') {
-        if (s.player.hunger < 29) {
-            floater(s, 'Too hungry to sleep', s.player.x, s.player.y - 50);
-            return;
-        }
-        s.player.hunger -= 28;
-        s.time = (s.day - 1) * CYCLE.total + 215;
-        s.phase = 'Dawn';
-        s.nights++;
-        s.creatures = s.creatures.filter(e => e.kind === 'hare');
-        s.spawnRemaining = 0;
-        s.banner = `You survived Night ${s.nights}`;
-        s.bannerTime = 7;
-        s.events.push('dawn');
-    }
-}
-export function eat(s) {
-    let item = ['Glowberries', 'Cooked Meat'].includes(['', 'Wood', 'Stone', 'Glowberries', 'Raw Meat', 'Cooked Meat'][s.player.slot]) ? ['', 'Wood', 'Stone', 'Glowberries', 'Raw Meat', 'Cooked Meat'][s.player.slot] : null;
-    if (!item) {
-        floater(s, 'Select berries [4] or cooked meat [6]', s.player.x, s.player.y - 52);
-        return;
-    }
-    if (s.inventory[item] <= 0)
-        return;
-    s.inventory[item]--;
-    let v = item === 'Glowberries' ? 16 : 43;
-    s.player.hunger = Math.min(100, s.player.hunger + v);
-    s.player.eating = .9;
-    floater(s, `+${v} Hunger`, s.player.x, s.player.y - 58, '#e4d27e');
-    burst(s, s.player.x, s.player.y - 20, '#f6c579', 9);
-    s.events.push('eat');
+  const fire = nearby(s, 'Campfire', 130);
+  if (fire && fire.fuel > 0 && s.inventory['Raw Meat'] > 0) {
+    s.inventory['Raw Meat']--; s.inventory['Cooked Meat']++;
+    label(s, '+1 Cooked Meat', fire.x, fire.y - 45); sound('cook'); return true;
+  }
+  const tent = nearby(s, 'Tent', 130);
+  if (tent && s.phase === 'Night') {
+    if (sleepUntilDawn(s)) { sound('craft'); return true; }
+    notify(s, 'You need 28 hunger to sleep safely.'); return false;
+  }
+  if (fire && s.inventory.Wood > 0 && fire.fuel < TUNING.fireMax) {
+    s.inventory.Wood--; fire.fuel = Math.min(TUNING.fireMax, fire.fuel + TUNING.fuelWood);
+    label(s, '+32 fuel', fire.x, fire.y - 45); sound('craft'); return true;
+  }
+  notify(s, tent ? 'Sleep here at night · costs 28 hunger' : fire ? 'Bring wood or raw meat to this fire.' : 'E · interact beside a campfire or tent');
+  return false;
 }

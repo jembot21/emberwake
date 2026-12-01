@@ -1,56 +1,44 @@
-// Impact feedback, floating text, ash bursts and magnetic pickups.
-import { distance } from './config.js';
-export function floater(s, t, x, y, color = '#f6d397') {
-    s.floaters.push({
-        text: t, x, y, life: 1.6, max: 1.6, color
-    });
+import { distance, TUNING } from './config.js';
+import { sound } from './audio.js';
+
+export function label(s, text, x, y, color = '#ffe4ac') {
+  s.texts.push({ text, x, y, life: 1.6, maxLife: 1.6, color });
 }
-export function burst(s, x, y, color, n = 12) {
-    for (let i = 0; i < n; i++) {
-        const a = s.rng() * 6.28, v = 25 + s.rng() * 110;
-        s.particles.push({
-            x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, life: .4 + s.rng() * .6, color, r: 1 + s.rng() * 3
-        });
-    }
+export function burst(s, x, y, color, count = 9) {
+  for (let i = 0; i < count; i++) {
+    const a = s.random() * Math.PI * 2, speed = 25 + s.random() * 110;
+    s.particles.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed - 20, life: .4 + s.random() * .5, color, size: 1 + s.random() * 3 });
+  }
 }
-export function drop(s, item, x, y, count = 1) {
-    for (let i = 0; i < count; i++)
-        s.pickups.push({
-            item, x: x + (s.rng() - .5) * 44, y: y + (s.rng() - .5) * 35, age: 0, vy: -35 - s.rng() * 30
-        });
+export function drop(s, name, count, x, y) {
+  for (let i = 0; i < count; i++) {
+    const a = s.random() * Math.PI * 2;
+    s.pickups.push({ name, x: x + Math.cos(a) * 22, y: y + Math.sin(a) * 22, life: 90, age: 0, spin: s.random() * 6 });
+  }
 }
 export function updateEffects(s, dt) {
-    for (const f of s.floaters) {
-        f.y -= dt * 24;
-        f.life -= dt;
+  s.shake = Math.max(0, s.shake - dt * 18);
+  s.hitstop = Math.max(0, s.hitstop - dt);
+  s.bannerTime = Math.max(0, s.bannerTime - dt);
+  s.messageTime = Math.max(0, s.messageTime - dt);
+  for (const p of s.particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += dt * 25; p.life -= dt; }
+  for (const t of s.texts) { t.life -= dt; t.y -= dt * 23; }
+  for (const item of s.pickups) {
+    item.age += dt; item.life -= dt;
+    const d = distance(item, s.player);
+    if (d < TUNING.pickupRadius && item.age > .12) {
+      const speed = Math.min(d, (180 + item.age * 200) * dt);
+      item.x += (s.player.x - item.x) / Math.max(1, d) * speed;
+      item.y += (s.player.y - item.y) / Math.max(1, d) * speed;
+      if (d < 22) {
+        s.inventory[item.name] = (s.inventory[item.name] || 0) + 1;
+        label(s, '+1 ' + item.name, s.player.x + 12, s.player.y - 35);
+        item.life = 0; sound('pickup');
+      }
     }
-    s.floaters = s.floaters.filter(f => f.life > 0);
-    for (const p of s.particles) {
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.vy += 100 * dt;
-        p.life -= dt;
-    }
-    s.particles = s.particles.filter(p => p.life > 0);
-    for (const p of s.pickups) {
-        p.age += dt;
-        p.vy += dt * 180;
-        if (p.age < .45)
-            p.y += p.vy * dt;
-        const d = distance(p, s.player);
-        if (d < 120 && p.age > .35) {
-            let v = dt * 360 / Math.max(1, d);
-            p.x += (s.player.x - p.x) * v;
-            p.y += (s.player.y - p.y) * v;
-        }
-        if (d < 23 && p.age > .45) {
-            s.inventory[p.item]++;
-            p.collected = true;
-            floater(s, `+1 ${p.item}`, s.player.x, s.player.y - 48);
-            s.events.push('pickup');
-        }
-    }
-    s.pickups = s.pickups.filter(p => !p.collected);
-    s.shake = Math.max(0, s.shake - dt * 23);
-    s.bannerTime = Math.max(0, s.bannerTime - dt);
+  }
+  s.particles = s.particles.filter(p => p.life > 0);
+  s.texts = s.texts.filter(t => t.life > 0);
+  s.pickups = s.pickups.filter(p => p.life > 0);
 }
+export function notify(s, message) { s.message = message; s.messageTime = 3; }

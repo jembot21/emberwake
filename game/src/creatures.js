@@ -1,139 +1,64 @@
-// Hares wander and flee. Husks stalk, telegraph, lunge and attack walls.
-import { distance } from './config.js';
-import { moveActor, onLand, blocked } from './world.js';
-import { inSafeLight } from './firelight.js';
-import { damagePlayer } from './combat.js';
-import { burst } from './effects.js';
+import { distance, onIsland } from './config.js';
+import { moveActor } from './world.js';
+import { lightRadius } from './firelight.js';
+import { burst, label } from './effects.js';
+import { sound } from './audio.js';
+
 export function createHusk(s, x, y) {
-    return {
-        kind: 'husk', x, y, hp: 58 + Math.min(28, s.day * 2), angle: 0, timer: .5 + s.rng(), mode: 'stalk', hit: 0, cooldown: 0
-    };
+  return { kind: 'Husk', x, y, hp: 66 + s.day * 6, angle: 0, timer: 0, mode: 'stalk', vx: 0, vy: 0, stun: 0, stride: 0 };
+}
+function spawnWave(s) {
+  s.waveDay = s.day;
+  for (let i = 0; i < 2 + s.day * 2; i++) {
+    const a = s.random() * Math.PI * 2;
+    let x = s.player.x + Math.cos(a) * 510, y = s.player.y + Math.sin(a) * 510;
+    if (!onIsland(x, y, 90)) { x = 1600 + Math.cos(a) * 600; y = 1300 + Math.sin(a) * 600; }
+    s.creatures.push(createHusk(s, x, y));
+  }
 }
 export function updateCreatures(s, dt) {
-    const p = s.player;
-    if (s.phase === 'Night' && s.spawnRemaining > 0) {
-        s.spawnClock -= dt;
-        if (s.spawnClock <= 0) {
-            let a = s.rng() * 6.28, x = p.x + Math.cos(a) * 530, y = p.y + Math.sin(a) * 430;
-            if (onLand(x, y, 40) && !blocked(s, x, y, 16)) {
-                s.creatures.push(createHusk(s, x, y));
-                s.spawnRemaining--;
-                s.spawnClock = 3.6;
-            }
-        }
+  if (s.phase === 'Night' && s.waveDay !== s.day) spawnWave(s);
+  for (const c of s.creatures) {
+    c.timer -= dt; c.stun = Math.max(0, (c.stun || 0) - dt);
+    c.stride = (c.stride || 0) + dt * 10;
+    if (c.vx || c.vy) {
+      moveActor(s, c, (c.vx || 0) * dt, (c.vy || 0) * dt, 10);
+      c.vx *= Math.exp(-dt * 8); c.vy *= Math.exp(-dt * 8);
     }
-    for (const e of s.creatures) {
-        if (e.hp <= 0)
-            continue;
-        e.timer -= dt;
-        e.hit = Math.max(0, e.hit - dt);
-        if (e.hit > 0)
-            continue;
-        let dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy) || 1;
-        if (e.kind === 'hare') {
-            if (s.phase === 'Night') {
-                if (d > 650)
-                    e.hp = 0;
-                continue;
-            }
-            if (d < 165) {
-                e.angle = Math.atan2(-dy, -dx);
-                moveActor(s, e, -dx / d * 135 * dt, -dy / d * 135 * dt, 8);
-            }
-            else {
-                if (e.timer < 0) {
-                    e.angle += s.rng() * 2.6 - 1.3;
-                    e.timer = 1 + s.rng() * 3;
-                }
-                moveActor(s, e, Math.cos(e.angle) * 22 * dt, Math.sin(e.angle) * 22 * dt, 8);
-            }
-            continue;
-        }
-        if (s.phase === 'Dawn' || s.phase === 'Day') {
-            e.x -= dx / d * 100 * dt;
-            e.y -= dy / d * 100 * dt;
-            if (d > 650)
-                e.hp = 0;
-            continue;
-        }
-        if (inSafeLight(s, e)) {
-            let nearest = s.structures.filter(f => f.kind === 'Campfire' && f.fuel > 24).sort((a, b) => distance(e, a) - distance(e, b))[0];
-            let ax = e.x - nearest.x, ay = e.y - nearest.y, ad = Math.hypot(ax, ay) || 1;
-            moveActor(s, e, ax / ad * 105 * dt, ay / ad * 105 * dt, 13);
-            e.mode = 'stalk';
-            e.cooldown = .8;
-            continue;
-        }
-        e.cooldown = Math.max(0, (e.cooldown || 0) - dt);
-        e.angle = Math.atan2(dy, dx);
-        if (e.mode === 'windup') {
-            if (e.timer <= 0) {
-                e.mode = 'lunge';
-                e.timer = .32;
-                e.lx = dx / d;
-                e.ly = dy / d;
-                s.events.push('snarl');
-            }
-            continue;
-        }
-        if (e.mode === 'lunge') {
-            if (inSafeLight(s, {
-                x: e.x + e.lx * 390 * dt, y: e.y + e.ly * 390 * dt
-            })) {
-                e.mode = 'stalk';
-                e.cooldown = 1.3;
-                continue;
-            }
-            moveActor(s, e, e.lx * 390 * dt, e.ly * 390 * dt, 13);
-            if (distance(e, p) < 34) {
-                damagePlayer(s, 17, e.x, e.y);
-                e.timer = 0;
-            }
-            if (e.timer <= 0) {
-                e.mode = 'stalk';
-                e.cooldown = 1.8;
-            }
-            continue;
-        }
-        const next = {
-            x: e.x + dx / d * 12, y: e.y + dy / d * 12
-        };
-        if (inSafeLight(s, next)) {
-            const side = Math.sin(e.x * .03 + s.clock * .3) > 0 ? 1 : -1;
-            moveActor(s, e, -dy / d * 25 * dt * side, dx / d * 25 * dt * side, 13);
-            continue;
-        }
-        if (d < 148 && e.cooldown <= 0) {
-            e.mode = 'windup';
-            e.timer = .55;
-            continue;
-        }
-        let speed = 47 + s.day * 3;
-        const oldX = e.x, oldY = e.y;
-        moveActor(s, e, dx / d * speed * dt, dy / d * speed * dt, 13);
-        if (Math.abs(oldX - e.x) + Math.abs(oldY - e.y) < .01) {
-            const wall = s.structures.find(o => o.kind === 'Wall' && distance(o, e) < 73);
-            if (wall && e.cooldown <= 0) {
-                wall.hp -= 19;
-                e.cooldown = 1.1;
-                burst(s, wall.x, wall.y, '#b58e5c', 6);
-            }
-            else {
-                moveActor(s, e, -dy / d * speed * dt, dx / d * speed * dt, 13);
-            }
-        }
-        if (d < 31 && e.cooldown <= 0) {
-            damagePlayer(s, 12, e.x, e.y);
-            e.cooldown = 1.5;
-        }
+    if (c.stun > 0) continue;
+    const d = distance(c, s.player);
+    if (c.kind === 'Hare') {
+      c.hop += dt * 12;
+      if (d < 180) c.angle = Math.atan2(c.y - s.player.y, c.x - s.player.x);
+      else if (c.timer <= 0) { c.angle += s.random() * 2 - 1; c.timer = 1 + s.random() * 3; }
+      const speed = d < 180 ? 135 : 24;
+      moveActor(s, c, Math.cos(c.angle) * speed * dt, Math.sin(c.angle) * speed * dt, 8);
+      continue;
     }
-    s.structures = s.structures.filter(o => o.hp > 0);
-    s.creatures = s.creatures.filter(e => e.hp > 0);
-    if (s.phase === 'Day' && s.creatures.filter(e => e.kind === 'hare').length < 7 && s.rng() < dt * .05) {
-        let a = s.rng() * 6.28;
-        let x = 1600 + Math.cos(a) * 650, y = 1300 + Math.sin(a) * 650;
-        s.creatures.push({
-            kind: 'hare', x, y, hp: 16, angle: a, timer: 2, hit: 0
-        });
+    if (s.phase === 'Dawn' || s.phase === 'Day') { c.hp -= dt * 8; if (c.hp <= 0) continue; }
+    c.angle = Math.atan2(s.player.y - c.y, s.player.x - c.x);
+    const ward = s.structures.find(f => f.kind === 'Campfire' && f.fuel >= 25 && distance(c, f) < lightRadius(s, f) + 18);
+    if (ward) {
+      const a = Math.atan2(c.y - ward.y, c.x - ward.x), boundary = lightRadius(s, ward) + 7;
+      if (distance(c, ward) < boundary) { c.x = ward.x + Math.cos(a) * boundary; c.y = ward.y + Math.sin(a) * boundary; }
+      c.mode = 'prowl'; c.timer = .4;
+      continue;
     }
+    if (c.mode === 'windup' && c.timer <= 0) { c.mode = 'lunge'; c.timer = .32; }
+    if (c.mode === 'lunge' && c.timer <= 0) { c.mode = 'recover'; c.timer = .85; }
+    if ((c.mode === 'recover' || c.mode === 'prowl') && c.timer <= 0) c.mode = 'stalk';
+    if (d < 110 && c.mode === 'stalk') { c.mode = 'windup'; c.timer = .48; }
+    const speed = c.mode === 'lunge' ? 265 : c.mode === 'stalk' ? 61 + s.day * 4 : 0;
+    const dx = Math.cos(c.angle) * speed * dt, dy = Math.sin(c.angle) * speed * dt;
+    const wall = s.structures.find(b => b.kind === 'Wall' && distance(c, b) < 58);
+    if (wall && c.mode !== 'recover') {
+      wall.hp -= dt * 16; c.mode = 'stalk';
+    } else moveActor(s, c, dx, dy, 13);
+    if (d < 35 && c.mode === 'lunge' && s.player.hurt <= 0) {
+      s.player.hp = Math.max(0, s.player.hp - 12 - s.day * 2); s.player.hurt = .8;
+      c.mode = 'recover'; c.timer = .9; s.shake = 7;
+      label(s, '-' + (12 + s.day * 2), s.player.x, s.player.y - 40, '#ef8976'); burst(s, s.player.x, s.player.y, '#d47d66'); sound('hurt');
+    }
+  }
+  s.creatures = s.creatures.filter(c => c.hp > 0);
 }

@@ -1,137 +1,44 @@
-// World compositor: terrain, depth-sorted actors, light, weather, HUD and screens.
-import { createRandom } from './random.js';
-import { darkness } from './daylight.js';
-import { drawTerrain } from './terrain.js';
-import { drawPine, drawRock, drawBush, drawStructure, drawPlayer, drawCreature, drawItem, ellipse, line, glow } from './art.js';
-import { drawDarkness, lightRadius } from './firelight.js';
-import { drawHud, drawScreens, text, panel } from './hud.js';
-import { placementPoint, canPlace } from './crafting.js';
-export function createRenderer(canvas) {
-    const c = canvas.getContext('2d', {
-        alpha: false
-    }), rng = createRandom(478);
-    const motes = Array.from({
-        length: 57
-    }, () => ({
-        x: rng() * 1280, y: rng() * 720, r: rng(), a: rng() * 6.28
-    }));
-    const rain = Array.from({
-        length: 210
-    }, () => ({
-        x: rng() * 1400, y: rng() * 900, l: 10 + rng() * 16
-    }));
-    return {
-        draw(s) {
-            c.clearRect(0, 0, 1280, 720);
-            const sh = s.shake || 0, dx = Math.sin(s.clock * 90) * sh, dy = Math.cos(s.clock * 117) * sh * .5;
-            c.save();
-            c.translate(640 - s.camera.x + dx, 360 - s.camera.y + dy);
-            drawTerrain(c, s);
-            // Light also warms the daytime ground; the darkness mask is applied later.
-            for (const f of s.structures) {
-                const r = lightRadius(s, f);
-                if (r)
-                    glow(c, f.x, f.y, r, '#eab04925');
-            }
-            for (const p of s.pickups) {
-                const bob = Math.sin(s.clock * 4 + p.x) * 2;
-                ellipse(c, p.x, p.y + 5, 12, 5, '#253c3055');
-                glow(c, p.x, p.y, 23, '#dfbb6740');
-                drawItem(c, p.item, p.x, p.y - 8 + bob, .8);
-            }
-            const objects = [...s.nodes.map(n => ({
-                    y: n.y, draw: () => n.kind === 'pine' ? drawPine(c, n, s.clock) : n.kind === 'rock' ? drawRock(c, n, s.clock) : drawBush(c, n, s.clock)
-                })), ...s.structures.map(o => ({
-                    y: o.y, draw: () => drawStructure(c, o, s.clock)
-                })), ...s.creatures.map(e => ({
-                    y: e.y, draw: () => drawCreature(c, e, s.clock)
-                })), {
-                    y: s.player.y, draw: () => drawPlayer(c, s.player, s.clock)
-                }];
-            objects.sort((a, b) => a.y - b.y);
-            for (const o of objects)
-                if (Math.abs(o.y - s.camera.y) < 550)
-                    o.draw();
-            if (s.placing && s.pointer) {
-                const p = placementPoint(s, s.pointer), valid = canPlace(s, p);
-                ellipse(c, p.x, p.y, 45, 23, valid ? '#b6d99c44' : '#ef806a44');
-                c.globalAlpha = .55;
-                drawStructure(c, {
-                    ...p, kind: s.placing.name, fuel: 100, hp: 100
-                }, s.clock);
-                c.globalAlpha = 1;
-                line(c, [[s.player.x, s.player.y], [p.x, p.y]], valid ? '#d6d8a15a' : '#ed95787a', 1);
-            }
-            for (const p of s.particles) {
-                c.globalAlpha = Math.min(1, p.life * 2);
-                ellipse(c, p.x, p.y, p.r, p.r * .75, p.color);
-            }
-            c.globalAlpha = 1;
-            c.restore();
-            // A subtle saffron dusk and a grey rain veil preserve local color and UI contrast.
-            if (s.phase === 'Dusk') {
-                const dusk = c.createRadialGradient(660, 100, 50, 660, 180, 850);
-                dusk.addColorStop(0, '#f3a84b55');
-                dusk.addColorStop(1, '#ba603e22');
-                c.fillStyle = dusk;
-                c.fillRect(0, 0, 1280, 720);
-            }
-            if (s.rain) {
-                c.fillStyle = '#68818b27';
-                c.fillRect(0, 0, 1280, 720);
-            }
-            drawDarkness(c, s, darkness(s));
-            // Eyes and tiny coals carry through the darkness, without revealing the whole animal.
-            if (s.phase === 'Night')
-                for (const e of s.creatures.filter(e => e.kind === 'husk')) {
-                    c.save();
-                    c.translate(e.x - s.camera.x + 640, e.y - s.camera.y + 360);
-                    c.rotate(e.angle);
-                    glow(c, 35, -2, 13, '#ff8c3855');
-                    ellipse(c, 35, -2, 2.5, 1.7, '#ffbf67');
-                    ellipse(c, 33, 7, 1.7, 1.2, '#ffd781');
-                    c.restore();
-                }
-            if (s.rain) {
-                c.save();
-                c.strokeStyle = '#d2e2d64c';
-                c.lineWidth = 1;
-                for (const p of rain) {
-                    let x = (p.x + s.clock * 95) % 1400 - 60, y = (p.y + s.clock * 650) % 900 - 100;
-                    line(c, [[x, y], [x - 8, y + p.l]], '#c6d7ce58', 1);
-                }
-                for (let i = 0; i < 15; i++) {
-                    let f = (s.clock * .8 + i * .37) % 1;
-                    c.strokeStyle = `rgba(185,211,199,${(1 - f) * .16})`;
-                    c.beginPath();
-                    c.ellipse((i * 179) % 1280, 160 + (i * 137) % 530, 3 + f * 10, 1 + f * 3, 0, 0, 6.28);
-                    c.stroke();
-                }
-                c.restore();
-            }
-            // Fine windborne embers, always on the same deterministic render clock.
-            for (const p of motes) {
-                let x = (p.x + s.clock * (6 + p.r * 10)) % 1300 - 10, y = (p.y - s.clock * (5 + p.r * 5) + Math.sin(s.clock * .4 + p.a) * 10 + 7200) % 720;
-                c.globalAlpha = .15 + p.r * .55;
-                ellipse(c, x, y, 1 + p.r, 1 + p.r * .4, p.r > .5 ? '#f7bf70' : '#c4d0aa');
-            }
-            c.globalAlpha = 1;
-            const vignette = c.createRadialGradient(640, 350, 260, 640, 350, 770);
-            vignette.addColorStop(0, '#071c2200');
-            vignette.addColorStop(1, '#061b2859');
-            c.fillStyle = vignette;
-            c.fillRect(0, 0, 1280, 720);
-            for (const f of s.floaters) {
-                c.save();
-                c.globalAlpha = Math.min(1, f.life * 2);
-                c.shadowColor = '#102b26';
-                c.shadowBlur = 5;
-                c.shadowOffsetY = 2;
-                text(c, f.text, f.x - s.camera.x + 640, f.y - s.camera.y + 360, 19, f.color, 'center');
-                c.restore();
-            }
-            drawHud(c, s);
-            drawScreens(c, s);
-        }
-    };
+import { VIEW } from './config.js';
+import { drawGround, drawNode, drawCreature, drawPlayer, drawStructure, drawItem, drawFireGlow, drawWeather } from './art.js';
+import { drawDarkness } from './firelight.js';
+import { drawHud, drawScreen } from './hud.js';
+import { canPlace } from './crafting.js';
+
+export function render(ctx, s) {
+  const w = VIEW.width, h = VIEW.height;
+  const jitter = s.shake * Math.sin(s.clock * 181), ox = w / 2 - s.camera.x + jitter, oy = h / 2 - s.camera.y + jitter * .6;
+  ctx.save(); ctx.clearRect(0, 0, w, h); ctx.translate(ox, oy);
+  drawGround(ctx, s, { x: -ox, y: -oy, w, h });
+  const inFrame = a => a.x > -ox - 150 && a.x < -ox + w + 150 && a.y > -oy - 100 && a.y < -oy + h + 180;
+  const objects = [];
+  for (const n of s.nodes) if (inFrame(n)) objects.push({ y: n.y, draw: () => drawNode(ctx, n, s.clock) });
+  for (const b of s.structures) if (inFrame(b)) objects.push({ y: b.y, draw: () => drawStructure(ctx, b, s) });
+  for (const c of s.creatures) if (inFrame(c)) objects.push({ y: c.y, draw: () => drawCreature(ctx, c, s.clock) });
+  objects.push({ y: s.player.y, draw: () => drawPlayer(ctx, s.player, s.clock) });
+  for (const item of s.pickups) if (inFrame(item)) drawItem(ctx, item.name, item.x, item.y - 5 + Math.sin(s.clock * 4 + item.spin) * 2, .7);
+  objects.sort((a, b) => a.y - b.y); for (const object of objects) object.draw();
+  for (const b of s.structures) if (b.kind === 'Campfire' || b.kind === 'Torch') drawFireGlow(ctx, s, b);
+  if (s.placing) {
+    const point = s.pointerWorld, okay = canPlace(s, point);
+    drawStructure(ctx, { ...point, kind: s.placing.kind, fuel: 100, hp: 100 }, s, true);
+    ctx.strokeStyle = okay ? '#c4dc97' : '#ee866c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(point.x, point.y + 8, 40, 23, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([4, 6]); ctx.strokeStyle = '#dbddaa55'; ctx.beginPath(); ctx.arc(s.player.x, s.player.y, 190, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+  }
+  for (const p of s.particles) {
+    ctx.globalAlpha = Math.min(1, p.life * 2); ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, p.size, p.size);
+  }
+  ctx.globalAlpha = 1; ctx.restore();
+  drawDarkness(ctx, s, w, h, ox, oy);
+  drawWeather(ctx, s, w, h);
+  ctx.save(); ctx.translate(ox, oy);
+  for (const t of s.texts) {
+    ctx.globalAlpha = Math.min(1, t.life * 2); ctx.font = 'bold 15px ui-monospace, monospace'; ctx.textAlign = 'center';
+    ctx.lineWidth = 4; ctx.strokeStyle = '#1a2928'; ctx.strokeText(t.text, t.x, t.y); ctx.fillStyle = t.color; ctx.fillText(t.text, t.x, t.y);
+  }
+  ctx.restore();
+  const vignette = ctx.createRadialGradient(640, 330, 240, 640, 360, 760);
+  vignette.addColorStop(0, '#07141500'); vignette.addColorStop(1, '#07141566');
+  ctx.fillStyle = vignette; ctx.fillRect(0, 0, w, h);
+  if (s.screen !== 'title') drawHud(ctx, s);
+  drawScreen(ctx, s);
 }

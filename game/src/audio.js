@@ -1,115 +1,56 @@
-// Local WebAudio synthesis only. Sound starts after the first deliberate gesture.
-export function createAudio() {
-    let ac = null, master = null, muted = false, crackle = 0;
-    function unlock() {
-        try {
-            if (!ac) {
-                ac = new (window.AudioContext || window.webkitAudioContext)();
-                master = ac.createGain();
-                master.gain.value = .32;
-                master.connect(ac.destination);
-            }
-            if (ac.state === 'suspended')
-                ac.resume();
-        }
-        catch {
-        }
-    }
-    function tone(freq, duration = .12, type = 'sine', gain = .2, end = 0) {
-        if (!ac || muted)
-            return;
-        const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
-        o.type = type;
-        o.frequency.setValueAtTime(freq, t);
-        if (end)
-            o.frequency.exponentialRampToValueAtTime(Math.max(10, end), t + duration);
-        g.gain.setValueAtTime(.001, t);
-        g.gain.exponentialRampToValueAtTime(gain, t + .004);
-        g.gain.exponentialRampToValueAtTime(.001, t + duration);
-        o.connect(g);
-        g.connect(master);
-        o.start(t);
-        o.stop(t + duration + .01);
-    }
-    function noise(duration, cutoff, gain) {
-        if (!ac || muted)
-            return;
-        let b = ac.createBuffer(1, Math.ceil(ac.sampleRate * duration), ac.sampleRate), d = b.getChannelData(0);
-        for (let i = 0; i < d.length; i++)
-            d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2;
-        let n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
-        n.buffer = b;
-        f.type = 'lowpass';
-        f.frequency.value = cutoff;
-        g.gain.value = gain;
-        n.connect(f);
-        f.connect(g);
-        g.connect(master);
-        n.start();
-    }
-    function play(name) {
-        if (!ac || muted)
-            return;
-        switch (name) {
-            case 'chop':
-                tone(165, .12, 'triangle', .55, 53);
-                noise(.07, 800, .3);
-                break;
-            case 'stone':
-                noise(.1, 4200, .3);
-                tone(760, .07, 'triangle', .13, 150);
-                break;
-            case 'pickup':
-                tone(650, .11, 'sine', .19, 1050);
-                break;
-            case 'hit':
-                noise(.14, 900, .6);
-                tone(93, .12, 'triangle', .35, 38);
-                break;
-            case 'bite':
-                noise(.29, 1300, .6);
-                tone(100, .24, 'sawtooth', .1, 38);
-                break;
-            case 'snarl':
-                noise(.2, 600, .2);
-                break;
-            case 'craft':
-                tone(370, .18, 'triangle', .2, 740);
-                break;
-            case 'eat':
-                noise(.1, 1800, .2);
-                tone(330, .1, 'sine', .15, 480);
-                break;
-            case 'dusk':
-                tone(130, .95, 'sine', .26, 65);
-                tone(195, .95, 'triangle', .08, 98);
-                break;
-            case 'dawn':
-                tone(523, .7, 'sine', .18);
-                tone(659, .8, 'sine', .13);
-                tone(784, 1.1, 'sine', .1);
-                break;
-            case 'fire':
-                noise(.08, 2200, .12);
-                break;
-            case 'deny': tone(100, .07, 'triangle', .1);
-        }
-    }
-    return {
-        unlock, play, get muted() {
-            return muted;
-        }, toggle() {
-            unlock();
-            muted = !muted;
-            if (master)
-                master.gain.value = muted ? 0 : .32;
-            return muted;
-        }, update(dt, nearFire) {
-            crackle -= dt;
-            if (nearFire && crackle <= 0) {
-                play('fire');
-                crackle = .15 + Math.random() * .45;
-            }
-        }
-    };
+// All sound is generated locally; no buffers are fetched or decoded.
+let context = null, output = null, noise = null, muted = false, ambientTime = 0;
+export function unlockAudio() {
+  if (!context) {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) return;
+    try {
+      context = new Audio(); output = context.createGain(); output.gain.value = .18; output.connect(context.destination);
+      noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
+      const data = noise.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    } catch { context = null; }
+  }
+  if (context?.state === 'suspended') context.resume();
+}
+export function toggleMute() {
+  muted = !muted;
+  if (output && context) output.gain.setTargetAtTime(muted ? 0 : .18, context.currentTime, .04);
+  return muted;
+}
+function tone(frequency, duration, type = 'sine', volume = .4, end = frequency) {
+  if (!context || muted) return;
+  const now = context.currentTime, oscillator = context.createOscillator(), gain = context.createGain();
+  oscillator.type = type; oscillator.frequency.setValueAtTime(frequency, now);
+  oscillator.frequency.exponentialRampToValueAtTime(Math.max(12, end), now + duration);
+  gain.gain.setValueAtTime(.001, now); gain.gain.linearRampToValueAtTime(volume, now + .008);
+  gain.gain.exponentialRampToValueAtTime(.001, now + duration);
+  oscillator.connect(gain); gain.connect(output); oscillator.start(now); oscillator.stop(now + duration + .02);
+}
+function hiss(duration, volume, cutoff) {
+  if (!context || !noise || muted) return;
+  const source = context.createBufferSource(), gain = context.createGain(), filter = context.createBiquadFilter();
+  source.buffer = noise; filter.type = 'lowpass'; filter.frequency.value = cutoff;
+  gain.gain.setValueAtTime(volume, context.currentTime); gain.gain.exponentialRampToValueAtTime(.001, context.currentTime + duration);
+  source.connect(filter); filter.connect(gain); gain.connect(output); source.start(); source.stop(context.currentTime + duration);
+}
+export function sound(name) {
+  if (name === 'swing') hiss(.14, .3, 1600);
+  else if (name === 'hit') { tone(110, .12, 'triangle', .8, 38); hiss(.08, .45, 2400); }
+  else if (name === 'pickup') tone(780, .09, 'sine', .2, 1100);
+  else if (name === 'craft') { tone(420, .22, 'triangle', .35, 840); tone(630, .3, 'sine', .2); }
+  else if (name === 'cook') { hiss(.35, .35, 4800); tone(920, .1, 'sine', .15); }
+  else if (name === 'eat') { hiss(.1, .18, 900); tone(260, .15, 'triangle', .2, 420); }
+  else if (name === 'night') { tone(90, 2, 'sine', .8, 43); tone(135, 1.7, 'triangle', .18, 65); }
+  else if (name === 'hurt') tone(180, .25, 'sawtooth', .3, 55);
+  else tone(540, .055, 'sine', .15, 650);
+}
+export function updateAudio(s, dt) {
+  ambientTime += dt;
+  if (ambientTime < .22) return;
+  ambientTime = 0;
+  if (s.rain > .1) hiss(.34, s.rain * .09, 3500);
+  if (s.structures.some(f => f.kind === 'Campfire' && f.fuel > 0 && Math.hypot(f.x - s.player.x, f.y - s.player.y) < 300)) {
+    hiss(.08, .035, 1300); if (Math.random() < .25) tone(160, .025, 'triangle', .07, 70);
+  }
 }

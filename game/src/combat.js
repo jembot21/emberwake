@@ -1,75 +1,44 @@
-// One resolved swing drives harvesting, creature damage and its feedback.
-import { distance, TUNE } from './config.js';
-import { burst, drop, floater } from './effects.js';
+import { TUNING, distance, angleDifference } from './config.js';
+import { burst, drop, label } from './effects.js';
+import { sound } from './audio.js';
+
 export function swing(s) {
-    const p = s.player;
-    if (p.cooldown > 0)
-        return;
-    p.swing = .28;
-    p.cooldown = p.spear ? .42 : .48;
-    const reach = p.spear ? TUNE.spearReach : TUNE.branchReach;
-    let hit = false;
-    for (const n of s.nodes) {
-        if (n.hp <= 0 || distance(n, p) > reach + 16)
-            continue;
-        const a = Math.atan2(n.y - p.y, n.x - p.x) - p.angle;
-        if (Math.cos(a) < .25)
-            continue;
-        n.hp--;
-        n.shake = .25;
-        hit = true;
-        burst(s, n.x, n.y - 25, n.kind === 'pine' ? '#d79250' : n.kind === 'rock' ? '#b8c3b6' : '#d3d97e');
-        s.events.push(n.kind === 'rock' ? 'stone' : 'chop');
-        if (n.hp <= 0) {
-            n.respawn = 150 + s.rng() * 80;
-            drop(s, n.kind === 'pine' ? 'Wood' : n.kind === 'rock' ? 'Stone' : 'Glowberries', n.x, n.y, n.kind === 'pine' ? 5 : n.kind === 'rock' ? 4 : 3);
-            burst(s, n.x, n.y - 20, '#e4b46a', 23);
-        }
-        break;
+  const p = s.player;
+  if (p.cooldown > 0) return false;
+  p.cooldown = TUNING.swingCooldown; p.swing = .28;
+  const reach = p.spear ? TUNING.spearReach : TUNING.branchReach;
+  const damage = p.spear ? TUNING.spearDamage : TUNING.branchDamage;
+  sound('swing');
+  let hit = false;
+  for (const target of [...s.nodes, ...s.creatures]) {
+    if (target.hp <= 0 || distance(p, target) > reach) continue;
+    const a = Math.atan2(target.y - p.y, target.x - p.x);
+    if (Math.abs(angleDifference(a, p.angle)) > 1.15) continue;
+    target.hp = Math.max(0, target.hp - damage); target.wobble = .3;
+    if (target.kind === 'Husk' || target.kind === 'Hare') {
+      target.vx = Math.cos(a) * 230; target.vy = Math.sin(a) * 230; target.stun = .4;
+      label(s, String(damage), target.x, target.y - 25, '#ffcf91');
     }
-    for (const e of s.creatures) {
-        if (e.hp <= 0 || distance(e, p) > reach + 15 || Math.cos(Math.atan2(e.y - p.y, e.x - p.x) - p.angle) < .2)
-            continue;
-        let damage = p.spear ? TUNE.spearDamage : TUNE.branchDamage;
-        e.hp -= damage;
-        e.hit = .32;
-        e.x += Math.cos(p.angle) * 25;
-        e.y += Math.sin(p.angle) * 25;
-        e.angle = p.angle + Math.PI;
-        e.timer = 1;
-        floater(s, String(damage), e.x, e.y - 48, '#ffd1a1');
-        burst(s, e.x, e.y - 12, e.kind === 'hare' ? '#dedccc' : '#d77d49', 18);
-        s.events.push('hit');
-        hit = true;
-        if (e.hp <= 0) {
-            drop(s, e.kind === 'hare' ? 'Glowberries' : 'Raw Meat', e.x, e.y, e.kind === 'hare' ? 2 : 2);
-            burst(s, e.x, e.y, '#9da79c', 25);
-        }
+    burst(s, target.x, target.y - 15, target.kind === 'Rock' ? '#a1b8b3' : target.kind === 'Husk' ? '#d47451' : '#c2a66b');
+    hit = true;
+    if (target.hp === 0) {
+      if (target.kind === 'Tree') drop(s, 'Wood', 5, target.x, target.y);
+      if (target.kind === 'Rock') drop(s, 'Stone', 4, target.x, target.y);
+      if (target.kind === 'Bush' || target.kind === 'Hare') drop(s, 'Glowberries', 3, target.x, target.y);
+      if (target.kind === 'Husk') drop(s, 'Raw Meat', 2, target.x, target.y);
+      target.regrow = TUNING.regrow;
     }
-    if (hit) {
-        s.hitstop = .048;
-        s.shake = 2.2;
-    }
+  }
+  if (hit) { s.hitstop = .055; s.shake = 4; sound('hit'); }
+  s.creatures = s.creatures.filter(c => c.hp > 0);
+  return true;
 }
-export function damagePlayer(s, amount, x, y) {
-    const p = s.player;
-    if (p.hurt > 0)
-        return;
-    p.hp = Math.max(0, p.hp - amount);
-    p.hurt = .85;
-    s.shake = 7;
-    s.hitstop = .07;
-    floater(s, `−${amount}`, p.x, p.y - 45, '#f69c7a');
-    burst(s, p.x, p.y - 10, '#df805a', 14);
-    s.events.push('bite');
-}
+
 export function updateResources(s, dt) {
-    for (const n of s.nodes) {
-        n.shake = Math.max(0, n.shake - dt);
-        if (n.hp <= 0) {
-            n.respawn -= dt;
-            if (n.respawn <= 0 && !s.structures.some(o => distance(o, n) < 85) && distance(s.player, n) > 45)
-                n.hp = n.max;
-        }
-    }
+  for (const node of s.nodes) {
+    node.wobble = Math.max(0, node.wobble - dt);
+    if (node.hp > 0) continue;
+    node.regrow -= dt;
+    if (node.regrow <= 0 && !s.structures.some(b => distance(b, node) < 70)) node.hp = node.maxHp;
+  }
 }

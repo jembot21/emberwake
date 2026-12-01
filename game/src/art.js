@@ -1,346 +1,205 @@
-// Hand-drawn canvas vocabulary: terrain props, structures, animals and the firekeeper.
-// No textures, fonts, sprites or other assets are fetched.
-import { FONT, COLORS } from './config.js';
-export function ellipse(c, x, y, rx, ry, color) {
-    c.fillStyle = color;
-    c.beginPath();
-    c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-    c.fill();
+import { shorePath } from './terrain.js';
+import { lightRadius, sheltered } from './firelight.js';
+
+function ellipse(c, x, y, rx, ry, color) {
+  c.fillStyle = color; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.fill();
 }
-export function shape(c, points, fill, stroke = null, width = 1) {
-    c.beginPath();
-    points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y));
-    c.closePath();
-    if (fill) {
-        c.fillStyle = fill;
-        c.fill();
-    }
-    if (stroke) {
-        c.strokeStyle = stroke;
-        c.lineWidth = width;
-        c.stroke();
-    }
+function line(c, points, color, width = 2) {
+  c.strokeStyle = color; c.lineWidth = width; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath();
+  points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke();
 }
-export function line(c, points, color, width = 1) {
-    c.strokeStyle = color;
-    c.lineWidth = width;
-    c.lineCap = 'round';
-    c.lineJoin = 'round';
-    c.beginPath();
-    points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y));
-    c.stroke();
+function polygon(c, points, color) {
+  c.fillStyle = color; c.beginPath(); points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fill();
 }
-export function glow(c, x, y, r, color) {
-    const g = c.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, color);
-    g.addColorStop(1, '#ff9b2300');
-    c.fillStyle = g;
-    c.fillRect(x - r, y - r, r * 2, r * 2);
+function shadow(c, x, y, size) { ellipse(c, x + 5, y + 6, size, size * .35, '#0c1b1a55'); }
+
+export function drawGround(c, s, bounds) {
+  c.fillStyle = '#193b40'; c.fillRect(bounds.x, bounds.y, bounds.w, bounds.h);
+  shorePath(c, -24); c.fillStyle = '#38605d'; c.fill();
+  shorePath(c, -9); c.fillStyle = '#688377'; c.fill();
+  shorePath(c, 4); c.fillStyle = '#a09570'; c.fill();
+  shorePath(c, 30); c.fillStyle = s.rain > .2 ? '#354e44' : '#465b46'; c.fill();
+  // Large irregular patches keep the clearing readable beneath the detail.
+  for (let i = 0; i < 12; i++) {
+    ellipse(c, 700 + (i % 4) * 620, 650 + Math.floor(i / 4) * 620, 240, 160, i % 2 ? '#50634a40' : '#233f3540');
+  }
+  ellipse(c, 1600, 1300, 225, 140, s.rain > .2 ? '#555c4877' : '#89755144');
+  for (const d of s.ground) {
+    if (d.x < bounds.x - 10 || d.x > bounds.x + bounds.w + 10 || d.y < bounds.y - 10 || d.y > bounds.y + bounds.h + 10) continue;
+    if (d.kind < .4) {
+      line(c, [[d.x - 3, d.y], [d.x, d.y - d.size], [d.x + 2, d.y]], '#83916a66', 1);
+    } else if (d.kind < .8) ellipse(c, d.x, d.y, d.size, d.size * .45, '#9ca18a40');
+    else { line(c, [[d.x, d.y], [d.x + d.size, d.y + 2]], '#bfb58a55', 1); }
+  }
 }
-export function drawPine(c, n, t = 0) {
-    c.save();
-    c.translate(n.x + (n.shake > 0 ? Math.sin(t * 65) * 4 : 0), n.y);
-    c.scale(n.scale || 1, n.scale || 1);
-    ellipse(c, 9, 7, 48, 15, '#203c303c');
-    if (n.hp <= 0) {
-        shape(c, [[-12, 0], [-10, -15], [8, -18], [14, -1]], '#66503b', '#3e4234', 2);
-        ellipse(c, 0, -16, 10, 4, '#c59358');
-        c.restore();
-        return;
+
+export function drawNode(c, n, clock) {
+  c.save(); c.translate(n.x, n.y);
+  if (n.wobble > 0) c.rotate(Math.sin(clock * 60) * n.wobble * .16);
+  if (n.hp <= 0) {
+    if (n.kind === 'Tree') { ellipse(c, 0, 0, 16, 8, '#594837'); ellipse(c, 0, -4, 12, 7, '#ad9770'); }
+    c.restore(); return;
+  }
+  const v = n.variant || 0;
+  if (n.kind === 'Tree') {
+    shadow(c, 0, 0, 43);
+    polygon(c, [[-9, 3], [-6, -77], [4, -85], [12, 3]], '#483d31');
+    line(c, [[2, -4], [0, -72]], '#8d7151', 3);
+    const tiers = [[-43, 55, 46], [-66, 46, 42], [-88, 35, 38], [-112, 25, 40]];
+    for (let i = 0; i < tiers.length; i++) {
+      const [y, w, h] = tiers[i];
+      polygon(c, [[-w, y + h * .45], [-w * .55, y - 6], [0, y - h], [w * .55, y - 4], [w, y + h * .45], [w * .3, y + h * .3], [0, y + h * .5]], ['#263e35', '#2f4e3e', '#3e6047', '#50704c'][i]);
+      line(c, [[-w * .6, y + 4], [0, y - h + 10], [w * .4, y - 3]], '#a0a27044', 2);
+      ellipse(c, -w * .2 + v * 5, y - 7, 2.1, 2.1, '#cf995a');
     }
-    line(c, [[2, 0], [2, -98]], '#3d3c2f', 15);
-    line(c, [[-2, -3], [-2, -86]], '#99714a', 4);
-    line(c, [[0, -31], [-22, -56]], '#4b4230', 7);
-    // Four irregular branch skirts, dark undersides and sunlit copper tips.
-    for (let i = 0; i < 4; i++) {
-        let y = -26 - i * 25, w = 45 - i * 9;
-        shape(c, [[-w - 9, y + 7], [-w * .55, y - 13], [-w * .69, y - 18], [-w * .22, y - 35], [0, y - 52], [w * .3, y - 32], [w * .78, y - 14], [w * .54, y - 12], [w + 7, y + 5], [w * .35, y + 1], [w * .2, y + 7], [-w * .3, y + 1]], i % 2 ? '#8e5535' : '#a36237', '#563d2b', 1.5);
-        shape(c, [[-w - 2, y + 3], [-w * .53, y - 13], [-w * .56, y - 18], [-w * .2, y - 30], [0, y - 47], [-w * .05, y - 13], [-w * .24, y + 2]], i % 2 ? '#d39752' : '#c18043');
-        line(c, [[w * .16, y - 22], [w * .5, y - 7], [w * .28, y - 7]], '#e3a65a', 1.5);
-    }
+  } else if (n.kind === 'Rock') {
+    shadow(c, 0, 0, 33);
+    polygon(c, [[-34, -4], [-29, -31], [-8, -49], [20, -39], [36, -13], [27, 6], [-6, 11]], '#65716b');
+    polygon(c, [[-29, -31], [-8, -49], [20, -39], [7, -19], [-9, -16]], '#9ba49a');
+    polygon(c, [[7, -19], [20, -39], [36, -13], [27, 6]], '#485952');
+    line(c, [[-24, -3], [-7, -16], [-2, -34]], '#c0c2a355', 2);
+  } else {
+    shadow(c, 0, 0, 28);
+    for (let i = 0; i < 5; i++) ellipse(c, Math.cos(i * 2.4) * 15, -10 + Math.sin(i * 2.4) * 8, 18, 15, i % 2 ? '#63764d' : '#405b3d');
     for (let i = 0; i < 9; i++) {
-        let x = Math.sin(i * 9 + n.x) * 30, y = -30 - (i * 13) % 105;
-        c.fillStyle = '#f7ba62';
-        c.fillRect(x, y, 2, 3);
+      const x = Math.cos(i * 2.4) * (9 + i), y = -15 + Math.sin(i * 2.4) * 12;
+      ellipse(c, x, y, 3.2, 3.2, '#e9bb70'); ellipse(c, x - 1, y - 1, 1, 1, '#fff2ac');
     }
-    if (n.hp < n.max) {
-        c.fillStyle = '#1d3025';
-        c.fillRect(-20, 17, 40, 4);
-        c.fillStyle = '#ecb773';
-        c.fillRect(-20, 17, 40 * n.hp / n.max, 4);
-    }
-    c.restore();
+  }
+  c.restore();
 }
-export function drawRock(c, n, t = 0) {
-    c.save();
-    c.translate(n.x + (n.shake ? Math.sin(t * 70) * 3 : 0), n.y);
-    c.scale(n.scale || 1, n.scale || 1);
-    if (n.hp <= 0) {
-        ellipse(c, 0, 0, 17, 6, '#556354');
-        c.restore();
-        return;
+
+export function drawStructure(c, b, s, ghost = false) {
+  c.save(); c.translate(b.x, b.y);
+  if (ghost) c.globalAlpha = .55;
+  shadow(c, 0, 0, b.kind === 'Tent' ? 64 : 37);
+  if (b.kind === 'Campfire') {
+    ellipse(c, 0, 0, 36, 23, '#363b32');
+    for (let i = 0; i < 10; i++) ellipse(c, Math.cos(i * .628) * 31, Math.sin(i * .628) * 19, 8, 6, i % 2 ? '#98a18f' : '#6f7c71');
+    line(c, [[-19, 7], [19, -6]], '#59422d', 9); line(c, [[-18, -6], [18, 9]], '#97714b', 7);
+    if (b.fuel > 0 || ghost) {
+      ellipse(c, 0, -2, 21, 10, '#e37432');
+      const flicker = Math.sin(s.clock * 9) * 4;
+      polygon(c, [[-16, -5], [-12, -25], [-5, -17], [1, -50 - flicker], [10, -29], [10, -16], [18, -26], [15, -4], [0, 4]], '#ef8d3f');
+      polygon(c, [[-8, -5], [-4, -24], [2, -15], [5, -34 + flicker], [10, -10], [4, 2]], '#ffdc82');
     }
-    ellipse(c, 6, 8, 37, 12, '#243c3038');
-    shape(c, [[-35, 0], [-31, -27], [-10, -46], [17, -39], [34, -17], [31, 4], [8, 13], [-18, 10]], '#72837b', '#465c54', 2);
-    shape(c, [[-31, -27], [-10, -46], [17, -39], [9, -19], [-8, -10]], '#a0aba0');
-    shape(c, [[9, -19], [17, -39], [34, -17], [31, 4], [15, 3]], '#5a7068');
-    line(c, [[-29, -4], [-8, -10], [9, -19], [25, -13]], '#bdc1a7', 2);
-    line(c, [[0, -39], [-3, -25], [7, -22], [1, -11]], '#52685e', 2);
-    ellipse(c, -21, 8, 9, 4, '#97994f');
-    if (n.hp < n.max) {
-        line(c, [[5, -30], [0, -15], [12, -7], [5, 5]], '#d6d3b1', 2);
+  } else if (b.kind === 'Tent') {
+    line(c, [[-66, 16], [-31, -54], [21, -54], [65, 17]], '#433b2b', 3);
+    polygon(c, [[-53, 13], [-5, -69], [55, -5], [31, 27]], '#b09a62');
+    polygon(c, [[-5, -69], [48, -57], [91, 16], [31, 27]], '#7d744d');
+    polygon(c, [[-42, 9], [-5, -57], [22, 22]], '#26392e');
+    polygon(c, [[-5, -69], [-1, -54], [-20, 11], [-53, 13]], '#c7b47b');
+    line(c, [[-5, -69], [31, 27], [91, 16]], '#ddc99a', 2);
+    line(c, [[-44, 12], [-69, 33]], '#c2b185', 1); line(c, [[88, 14], [106, 32]], '#c2b185', 1);
+    line(c, [[-70, 29], [-70, 37]], '#69523c', 3); line(c, [[106, 28], [106, 37]], '#69523c', 3);
+    line(c, [[12, -49], [44, -43], [58, -20]], '#d2bc7f66', 2);
+  } else if (b.kind === 'Wall') {
+    for (let i = -3; i <= 3; i++) {
+      const x = i * 10;
+      polygon(c, [[x - 4, 7], [x - 4, -36], [x, -46 - (i % 2) * 3], [x + 4, -36], [x + 4, 7]], i % 2 ? '#8d7550' : '#a38b5f');
+      line(c, [[x + 2, 2], [x + 2, -30]], '#534b35', 1);
     }
-    c.restore();
+    line(c, [[-36, -6], [36, -6]], '#4e4b32', 5); line(c, [[-36, -26], [36, -26]], '#635b3c', 4);
+  } else if (b.kind === 'Torch') {
+    line(c, [[0, 8], [0, -39]], '#a28150', 6); line(c, [[-4, -33], [4, -33]], '#d6c294', 3);
+    polygon(c, [[-7, -38], [-4, -52], [1, -68], [5, -49], [8, -39]], '#f4b65e');
+    ellipse(c, 0, -42, 4, 8, '#ffdf86');
+  }
+  if (!ghost && b.kind === 'Campfire' && sheltered(s, b) && s.rain > .1) {
+    c.fillStyle = '#b6ceae'; c.font = '10px monospace'; c.textAlign = 'center'; c.fillText('SHELTERED', 0, 35);
+  }
+  c.restore();
 }
-export function drawBush(c, n, t = 0) {
-    c.save();
-    c.translate(n.x + (n.shake ? Math.sin(t * 65) * 3 : 0), n.y);
-    ellipse(c, 0, 5, 31, 10, '#283e2d3c');
-    for (let i = 0; i < 7; i++) {
-        let a = i * 2.4, x = Math.cos(a) * 18, y = Math.sin(a) * 10 - 9;
-        ellipse(c, x, y, 14, 11, i % 2 ? '#425d3f' : '#5c7545');
-        line(c, [[x, y + 5], [x + 3, y - 3]], '#8b9856', 1);
-    }
-    if (n.hp > 0)
-        for (let i = 0; i < 8; i++) {
-            let a = i * 2.4, x = Math.cos(a) * 23, y = Math.sin(a) * 12 - 12;
-            glow(c, x, y, 9, '#f6cc594a');
-            ellipse(c, x, y, 3.5, 4, '#eed67b');
-            ellipse(c, x - 1, y - 1, 1, 1, '#fff1bd');
-        }
-    c.restore();
+
+export function drawCreature(c, a, clock) {
+  c.save(); c.translate(a.x, a.y); shadow(c, 0, 0, a.kind === 'Hare' ? 15 : 29);
+  const facing = Math.cos(a.angle) < 0 ? -1 : 1; c.scale(facing, 1);
+  if (a.kind === 'Hare') {
+    const hop = Math.max(0, Math.sin(a.hop || clock * 8)) * 4;
+    ellipse(c, 0, -10 - hop, 14, 10, '#c1bda3'); ellipse(c, 12, -17 - hop, 8, 8, '#d3cab0');
+    ellipse(c, 11, -28 - hop, 3, 11, '#c2bda3'); ellipse(c, 18, -27 - hop, 3, 10, '#aca98e');
+    ellipse(c, -13, -11 - hop, 5, 5, '#e4dac2'); ellipse(c, 16, -18 - hop, 1.5, 1.5, '#282f29');
+    line(c, [[-7, -3], [0, -2], [8, -4]], '#a39f85', 3);
+  } else {
+    const walk = Math.sin(a.stride || 0) * 4;
+    line(c, [[-17, -12], [-20 + walk, 5]], '#172526', 6); line(c, [[12, -12], [18 - walk, 5]], '#172526', 6);
+    polygon(c, [[-25, -12], [-20, -29], [0, -35], [24, -30], [34, -20], [21, -13], [8, -10], [-7, -12]], '#142324');
+    polygon(c, [[8, -27], [12, -46], [23, -34], [31, -42], [34, -21], [44, -15], [33, -10], [18, -16]], '#202e2b');
+    line(c, [[-23, -22], [-37, -32], [-41, -27]], '#172425', 6);
+    line(c, [[-12, -29], [2, -30], [10, -26]], '#516054', 2);
+    ellipse(c, 29, -27, 3, 2, '#ff9b50'); ellipse(c, 30, -27, 1, 1, '#fff0b3');
+    if (a.mode === 'windup') { line(c, [[15, -53], [20, -59], [25, -53]], '#f6aa64', 2); }
+  }
+  c.restore();
 }
-export function drawFlame(c, x, y, size, t) {
-    c.save();
-    c.translate(x, y);
-    let a = Math.sin(t * 7 + x) * 2, b = Math.cos(t * 11) * 3;
-    glow(c, 0, -13 * size, 55 * size, '#ffac3540');
-    c.beginPath();
-    c.moveTo(-13 * size, 0);
-    c.bezierCurveTo(-24 * size, -18 * size, -3 * size, -20 * size, (-4 + a) * size, -45 * size);
-    c.bezierCurveTo(14 * size, -29 * size, (5 + b) * size, -20 * size, 14 * size, -13 * size);
-    c.bezierCurveTo(23 * size, 7 * size, -12 * size, 12 * size, -13 * size, 0);
-    c.fillStyle = '#ef6e32';
-    c.fill();
-    shape(c, [[-7 * size, 1], [(-9 + b) * size, -12 * size], [2 * size, -32 * size], [6 * size, -12 * size], [11 * size, -6 * size], [6 * size, 5 * size]], '#ffc768');
-    shape(c, [[-4 * size, 2], [0, -17 * size], [7 * size, -4 * size], [4 * size, 5 * size]], '#fff1ad');
-    for (let i = 0; i < 6; i++) {
-        let f = (t * .45 + i * .18) % 1;
-        ellipse(c, Math.sin(t + i * 5) * 15 * size, -(25 + f * 65) * size, (1 - f) * 1.8, (1 - f) * 2.6, `rgba(255,201,101,${1 - f})`);
-    }
-    c.restore();
+
+export function drawPlayer(c, p, clock) {
+  c.save(); c.translate(p.x, p.y); shadow(c, 0, 0, 19);
+  if (p.hurt > 0 && Math.sin(clock * 40) > 0) c.globalAlpha = .55;
+  const stride = Math.sin(p.stride) * 3;
+  line(c, [[-7, -4], [-8 - stride, 6]], '#273833', 7); line(c, [[6, -4], [7 + stride, 6]], '#273833', 7);
+  polygon(c, [[-13, -23], [0, -32], [13, -23], [15, -2], [0, 4], [-15, -2]], '#7d9584');
+  polygon(c, [[-13, -23], [-6, -28], [0, 1], [-15, -2]], '#4b6a5b');
+  line(c, [[-10, -9], [11, -9]], '#ba9d63', 3);
+  ellipse(c, 0, -33, 10, 11, '#d6b48b');
+  polygon(c, [[-11, -34], [-9, -44], [2, -48], [12, -41], [11, -33], [4, -39], [-5, -37]], '#3e3c2f');
+  line(c, [[-9, -25], [7, -26], [18, -19]], '#d8955b', 5);
+  c.save(); c.translate(0, -19); c.rotate(p.angle);
+  const swing = p.swing > 0 ? Math.sin(p.swing / .28 * Math.PI) : 0;
+  c.rotate(swing * 1.5 - .3);
+  line(c, [[7, 1], [19, 0]], '#d7b38a', 6);
+  if (p.spear) {
+    line(c, [[-20, 0], [67, 0]], '#b89c69', 4);
+    polygon(c, [[67, -6], [85, 0], [67, 6], [60, 0]], '#c4d0bd'); line(c, [[58, -3], [63, 3]], '#68735b', 3);
+  } else { line(c, [[15, 1], [51, 0], [59, -6]], '#b39a69', 7); line(c, [[36, 0], [44, -9]], '#8a714b', 4); }
+  if (p.swing > 0) {
+    c.strokeStyle = '#f7dd9a99'; c.lineWidth = 5; c.beginPath(); c.arc(0, 0, p.spear ? 106 : 71, -.8, .65); c.stroke();
+    c.strokeStyle = '#fff0bd44'; c.lineWidth = 13; c.beginPath(); c.arc(0, 0, p.spear ? 104 : 69, -.8, .65); c.stroke();
+  }
+  c.restore();
+  if (p.eating > 0) ellipse(c, 8, -32, 6, 4, '#d3a15e');
+  c.restore();
 }
-export function drawStructure(c, o, t = 0) {
-    c.save();
-    c.translate(o.x, o.y);
-    if (o.kind === 'Campfire') {
-        ellipse(c, 5, 7, 48, 19, '#283a2c55');
-        ellipse(c, 0, 0, 36, 21, '#3e4030');
-        ellipse(c, 0, 0, 27, 15, '#583c2a');
-        for (let i = 0; i < 10; i++) {
-            const a = i * .628;
-            ellipse(c, Math.cos(a) * 31, Math.sin(a) * 17, 7, 5, i % 3 ? '#8e9480' : '#bec0a2');
-        }
-        line(c, [[-19, -3], [18, 5]], '#624229', 10);
-        line(c, [[-16, 6], [16, -9]], '#9c693b', 8);
-        line(c, [[-15, 4], [14, -10]], '#c59452', 2);
-        if (o.fuel > 0)
-            drawFlame(c, 0, -8, .65 + Math.sqrt(Math.min(1, o.fuel / 115)) * .4, t);
-    }
-    if (o.kind === 'Tent') {
-        ellipse(c, 8, 11, 78, 23, '#253b2c38');
-        line(c, [[-71, 19], [-48, -15]], '#c5b58a', 1.5);
-        line(c, [[58, -3], [84, 19]], '#b8a77d', 1.5);
-        shape(c, [[-65, 6], [-12, -88], [15, -87], [71, 6], [33, 17], [-24, 18]], '#9f8a5b', '#354535', 2);
-        shape(c, [[-12, -88], [15, -87], [71, 6], [18, 0]], '#c4ae76');
-        shape(c, [[-65, 6], [-12, -88], [18, 0], [-24, 18]], '#82744d');
-        shape(c, [[-48, 8], [-12, -65], [3, 5]], '#263a31');
-        shape(c, [[-12, -65], [18, 0], [3, 5]], '#dfc692');
-        line(c, [[-12, -88], [18, 0], [71, 6]], '#f0d7a1', 2);
-        line(c, [[-65, 6], [-12, -88], [15, -87]], '#d4c28a', 2);
-        line(c, [[15, -87], [16, -98]], '#634e32', 3);
-        for (let x = -50; x < 70; x += 26)
-            line(c, [[x, 12], [x - 3, 24]], '#d2bf88', 3);
-    }
-    if (o.kind === 'Wall') {
-        ellipse(c, 0, 8, 47, 13, '#253b2b42');
-        for (let i = 0; i < 7; i++) {
-            let x = -39 + i * 13, h = 47 + (i % 2) * 7;
-            shape(c, [[x, 6], [x, -h + 9], [x + 5, -h], [x + 11, -h + 8], [x + 11, 6]], i % 2 ? '#84603d' : '#9d7748', '#4e4a32', 1.5);
-            line(c, [[x + 3, 0], [x + 3, -h + 13]], '#c39759', 1);
-        }
-        line(c, [[-41, -10], [47, -10]], '#574b32', 5);
-        line(c, [[-41, -30], [47, -30]], '#584b32', 5);
-        for (const x of [-30, 30]) {
-            line(c, [[x, -36], [x + 5, -6]], '#d1b878', 2);
-            line(c, [[x + 5, -36], [x, -6]], '#d1b878', 2);
-        }
-        if (o.hp < 100) {
-            c.fillStyle = '#243a30';
-            c.fillRect(-34, 16, 68, 4);
-            c.fillStyle = '#d8a76b';
-            c.fillRect(-34, 16, 68 * o.hp / 100, 4);
-        }
-    }
-    if (o.kind === 'Torch') {
-        ellipse(c, 5, 7, 22, 7, '#263a3038');
-        line(c, [[0, 6], [0, -43]], '#55462e', 7);
-        line(c, [[-2, 0], [-2, -43]], '#bd9352', 2);
-        line(c, [[-7, -45], [7, -45]], '#5d4930', 5);
-        drawFlame(c, 0, -46, .48, t);
-    }
-    c.restore();
+
+export function drawItem(c, name, x, y, size = 1) {
+  c.save(); c.translate(x, y); c.scale(size, size);
+  if (name === 'Wood' || name === 'Branch') {
+    line(c, [[-11, 5], [10, -5]], '#aa8753', 7); ellipse(c, 10, -5, 3, 4, '#d2b57c');
+    if (name === 'Wood') line(c, [[-8, 10], [13, 0]], '#7e6846', 5);
+  } else if (name === 'Stone') { polygon(c, [[-13, 6], [-9, -7], [4, -11], [14, 0], [10, 10], [-4, 12]], '#a3b1a5'); polygon(c, [[-9, -7], [4, -11], [2, 1], [-13, 6]], '#d0d4bf'); }
+  else if (name === 'Glowberries') {
+    for (let i = 0; i < 3; i++) ellipse(c, (i - 1) * 7, i % 2 * 6 - 3, 6, 6, '#eab867');
+    line(c, [[-7, -7], [0, -10], [7, -7]], '#8ca576', 2);
+  } else if (name === 'Spear') {
+    line(c, [[-14, 12], [12, -12]], '#b9a071', 3); polygon(c, [[8, -13], [18, -18], [14, -7]], '#d0d7c1');
+  } else {
+    ellipse(c, 0, 0, 13, 9, name === 'Raw Meat' ? '#c6796d' : '#a97444');
+    line(c, [[-5, -2], [4, 3]], name === 'Raw Meat' ? '#efc1a0' : '#e1ad69', 3);
+    ellipse(c, 10, -5, 4, 3, '#e6d6af');
+  }
+  c.restore();
 }
-export function drawPlayer(c, p, t) {
-    c.save();
-    c.translate(p.x, p.y);
-    let moving = Math.sin(p.walk || 0) * 3;
-    ellipse(c, 2, 5, 21, 9, '#172f2d55');
-    c.save();
-    c.rotate(p.angle + Math.PI / 2);
-    ellipse(c, -7, 5 + moving, 6, 10, '#293c35');
-    ellipse(c, 7, 5 - moving, 6, 10, '#293c35');
-    c.restore();
-    // A weathered teal cape, amber scarf, dark hood and one bright face.
-    shape(c, [[-10, -22], [9, -24], [19, -1], [9, 6], [-16, 2]], p.hurt > .4 ? '#eed3ab' : '#285d58', '#163f3d', 2);
-    shape(c, [[-10, -20], [-4, -10], [-7, 2], [-17, 1]], '#40847a');
-    line(c, [[-3, -15], [-5, 1]], '#72a08c', 2);
-    shape(c, [[-10, -22], [7, -26], [13, -16], [-4, -12]], '#d89b4c');
-    shape(c, [[8, -19], [21, -10], [17, -3], [4, -17]], '#f0b968');
-    ellipse(c, 0, -30, 13, 15, '#244e48');
-    ellipse(c, 4, -29, 9, 10, '#d7af75');
-    shape(c, [[-12, -31], [-9, -43], [2, -47], [13, -35], [5, -37], [-3, -31]], '#356960', '#153e3c', 1.5);
-    line(c, [[-11, -32], [-4, -35], [7, -36]], '#5d9987', 2);
-    ellipse(c, 7, -30, 1.1, 1.2, '#263b30');
-    ellipse(c, 0, -29, 1.1, 1.2, '#263b30');
-    line(c, [[-10, -6], [9, -6]], '#b19d65', 3);
-    ellipse(c, -11, -7, 5, 7, '#9c7946');
-    c.save();
-    c.rotate(p.angle);
-    let swing = p.swing > 0 ? Math.sin(p.swing / .28 * Math.PI) * 1.05 : 0;
-    c.rotate(-swing);
-    line(c, [[1, -12], [18, -13]], '#3e7569', 8);
-    ellipse(c, 17, -13, 4, 4, '#dbb47c');
-    if (p.eating) {
-        ellipse(c, 17, -20, 8, 5, '#bd7d4c');
-        line(c, [[12, -24], [21, -21]], '#f3d09a', 3);
-    }
-    else if (p.spear) {
-        line(c, [[8, -13], [63, -13]], '#6e4c30', 5);
-        line(c, [[9, -15], [58, -15]], '#c59b58', 1.5);
-        shape(c, [[59, -19], [81, -13], [59, -7], [63, -13]], '#d9d6b3', '#6a8273', 1);
-        for (let x = 46; x < 59; x += 4)
-            line(c, [[x, -17], [x + 3, -10]], '#e0c591', 2);
-    }
-    else {
-        line(c, [[8, -13], [47, -13], [54, -19]], '#876139', 6);
-        line(c, [[18, -15], [47, -15]], '#d0aa6b', 2);
-        line(c, [[38, -13], [44, -5]], '#876139', 4);
-    }
-    c.restore();
-    if (p.swing > 0) {
-        c.save();
-        c.rotate(p.angle);
-        c.strokeStyle = `rgba(255,223,160,${p.swing / .28 * .8})`;
-        c.lineWidth = 6;
-        c.beginPath();
-        c.ellipse(10, -8, p.spear ? 86 : 62, p.spear ? 62 : 43, 0, -.9, .65);
-        c.stroke();
-        c.strokeStyle = '#fff4c6';
-        c.lineWidth = 2;
-        c.beginPath();
-        c.ellipse(10, -8, p.spear ? 88 : 64, p.spear ? 64 : 45, 0, -.65, .3);
-        c.stroke();
-        c.restore();
-    }
-    c.restore();
+
+export function drawFireGlow(c, s, b) {
+  const radius = lightRadius(s, b);
+  if (!radius) return;
+  const glow = c.createRadialGradient(b.x, b.y, 6, b.x, b.y, radius);
+  glow.addColorStop(0, '#ffb85538'); glow.addColorStop(.42, '#e7a65218'); glow.addColorStop(1, '#e7a65200');
+  c.fillStyle = glow; c.fillRect(b.x - radius, b.y - radius, radius * 2, radius * 2);
 }
-export function drawCreature(c, e, t) {
-    c.save();
-    c.translate(e.x, e.y);
-    if (e.kind === 'hare') {
-        ellipse(c, 1, 4, 19, 7, '#29423433');
-        const dir = Math.cos(e.angle) > 0 ? 1 : -1;
-        c.scale(dir, 1);
-        ellipse(c, 0, -5, 16, 11, '#d5d5b8');
-        ellipse(c, -7, -1, 9, 8, '#b3bda6');
-        ellipse(c, 12, -12, 9, 10, '#e8e4c9');
-        c.save();
-        c.rotate(.25);
-        ellipse(c, 8, -29, 3.5, 13, '#dcdcc1');
-        ellipse(c, 9, -29, 1.5, 9, '#adad91');
-        c.restore();
-        ellipse(c, 17, -30, 3, 12, '#eee8cd');
-        ellipse(c, 17, -30, 1, 8, '#b2b298');
-        ellipse(c, 17, -14, 1.6, 1.8, '#4b594a');
-        ellipse(c, -15, -7, 5, 5, '#f4e8ce');
-        ellipse(c, 7, 3, 7, 3, '#f0e9cf');
-        c.restore();
-        return;
-    }
-    c.rotate(e.angle);
-    let stride = Math.sin(t * 9 + e.x) * 5;
-    ellipse(c, 1, 6, 34, 13, '#122d2a59');
-    let hurt = e.hit > 0;
-    line(c, [[-18, -5], [-32, -9], [-42, -2]], hurt ? '#805e48' : '#273d3a', 9);
-    for (const [x, y] of [[-13, -9], [-10, 10], [17, -8], [18, 9]])
-        line(c, [[x, y], [x + (y > 0 ? stride : -stride), y * 2]], '#172c2d', 6);
-    shape(c, [[-26, -9], [-10, -17], [13, -14], [29, -10], [38, -4], [37, 6], [19, 13], [-3, 16], [-23, 9]], hurt ? '#7e6956' : '#203638', '#112a2b', 2);
-    shape(c, [[-22, -9], [-13, -23], [-4, -15], [5, -23], [12, -14], [20, -16], [18, -9]], hurt ? '#b38966' : '#3c4e45');
-    shape(c, [[18, -9], [19, -23], [29, -16], [34, -18], [39, -5], [48, 2], [39, 10], [20, 10]], hurt ? '#a0866a' : '#283f3e', '#142d2d', 1.5);
-    shape(c, [[21, -20], [23, -14], [27, -17]], '#bf7850');
-    ellipse(c, 35, -2, 2.8, 2.2, '#ffad52');
-    ellipse(c, 33, 7, 2, 1.5, '#ffd27a');
-    line(c, [[39, 7], [46, 4]], '#a78f64', 1);
-    if (e.mode === 'windup') {
-        c.strokeStyle = '#efa75e';
-        c.lineWidth = 2;
-        c.beginPath();
-        c.arc(7, 0, 38, 0, 6.28);
-        c.stroke();
-    }
-    if (e.hit > 0) {
-        line(c, [[1, -22], [18, -4], [7, 16]], '#ffe6a3', 3);
-    }
-    c.restore();
-}
-export function drawItem(c, item, x, y, scale = 1) {
-    c.save();
-    c.translate(x, y);
-    c.scale(scale, scale);
-    if (item === 'Wood') {
-        for (const v of [-4, 3]) {
-            line(c, [[-11, v + 4], [10, v - 5]], '#735033', 8);
-            line(c, [[-11, v + 2], [9, v - 7]], '#c99456', 2);
-            ellipse(c, -11, v + 4, 3.5, 4, '#e2b578');
-        }
-    }
-    else if (item === 'Stone') {
-        shape(c, [[-12, 5], [-9, -8], [1, -13], [13, -5], [10, 8], [-1, 11]], '#8b9b91', '#4e6b63', 1.5);
-        shape(c, [[-9, -8], [1, -13], [7, -4], [-1, 1]], '#c3c8af');
-    }
-    else if (item === 'Glowberries') {
-        line(c, [[0, 1], [2, -13], [8, -16]], '#88a174', 2);
-        for (const [a, b] of [[-5, 0], [4, -4], [5, 6]]) {
-            ellipse(c, a, b, 5, 6, '#e4ca68');
-            ellipse(c, a - 1, b - 2, 1.5, 1.5, '#fff1a8');
-        }
-    }
-    else if (item === 'Raw Meat' || item === 'Cooked Meat') {
-        ellipse(c, 0, 1, 14, 9, item === 'Raw Meat' ? '#b86b58' : '#b97843');
-        ellipse(c, -3, 0, 8, 5, item === 'Raw Meat' ? '#e49c7c' : '#d3a069');
-        if (item === 'Cooked Meat')
-            for (let i = 0; i < 3; i++)
-                line(c, [[i * 5 - 8, -3], [i * 5 - 5, 4]], '#75533a', 2);
-        else
-            ellipse(c, 5, 0, 3.5, 3, '#f2d6af');
-    }
-    else {
-        line(c, [[-18, 12], [17, -13]], '#bf9657', 4);
-        if (item === 'Spear')
-            shape(c, [[12, -15], [27, -20], [18, -6]], '#d7dac2', '#668274', 1);
-        else
-            line(c, [[10, -8], [16, 0]], '#bf9657', 3);
-    }
-    c.restore();
+
+export function drawWeather(c, s, width, height) {
+  if (s.rain < .05) return;
+  c.save(); c.fillStyle = 'rgba(22,44,50,' + s.rain * .18 + ')'; c.fillRect(0, 0, width, height);
+  c.strokeStyle = '#bbd5ce66'; c.lineWidth = 1;
+  for (let i = 0; i < 220 * s.rain; i++) {
+    const x = ((i * 193.7 - s.clock * 155) % (width + 100) + width + 100) % (width + 100);
+    const y = (i * 79.2 + s.clock * 610) % (height + 80) - 40;
+    c.beginPath(); c.moveTo(x, y); c.lineTo(x - 8, y + 18); c.stroke();
+  }
+  for (let i = 0; i < 25; i++) {
+    const x = (i * 147.2 + 41) % width, y = (i * 98.1 + 65) % height;
+    c.strokeStyle = '#b7cbbb33'; c.beginPath(); c.ellipse(x, y, 3 + ((s.clock * 10 + i) % 7), 2, 0, 0, Math.PI * 2); c.stroke();
+  }
+  c.restore();
 }
