@@ -25,7 +25,7 @@ export function updateDaylight(s, dt) {
 export function sleepUntilDawn(s) {
   if (s.phase !== 'Night' || s.player.hunger < 28) return false;
   s.time = 215; s.phase = 'Dawn'; s.phaseProgress = 0; s.nights++;
-  s.player.hunger -= 28; s.creatures = s.creatures.filter(c => c.kind !== 'Husk');
+  s.player.hunger -= 28; s.creatures = s.creatures.filter(c => c.kind === 'Hare');
   s.banner = 'YOU KEPT A SPARK ALIVE'; s.bannerTime = 4;
   return true;
 }

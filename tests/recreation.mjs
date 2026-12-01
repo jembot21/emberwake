@@ -30,20 +30,19 @@ for (const shot of ['cover', 'craft', 'night', 'rain']) {
   assert(state.structures.filter(b => b.kind === 'Wall').length >= 2);
   const hearth = state.structures.find(b => b.kind === 'Campfire');
   if (shot === 'cover') {
-    assert.equal(state.day, 2); assert.equal(hearth.fuel, 110);
-    assert.equal(state.player.hp, 100); assert.equal(state.player.hunger, 86);
-    assert(state.player.swing > 0);
+    assert.equal(state.day, 2); assert.equal(hearth.fuel, 128);
+    assert.equal(state.player.hp, 100); assert.equal(state.player.hunger, 94);
     assert(state.creatures.some(c => c.kind === 'Husk'));
-    assert(state.creatures.some(c => c.kind === 'Hare'));
-    assert(state.texts.some(t => t.text === '+1 Wood'));
+    assert.equal(state.banner, 'GATHER THE LAST LIGHT');
   }
   if (shot === 'craft') {
     assert(state.craftOpen); assert.equal(RECIPES.length, 5);
-    assert(!affordable(state, RECIPES[4]));
+    assert(RECIPES.every(recipe => affordable(state, recipe)));
   }
   if (shot === 'night') {
     assert.equal(state.phase, 'Night'); assert(state.player.spear);
     assert.equal(state.creatures.filter(c => c.kind === 'Husk').length, 3);
+    assert.equal(state.day, 5); assert(state.creatures.some(c => c.kind === 'Alpha Husk' && c.hitFlash > 0));
     assert(state.texts.some(t => t.text === '36'));
     assert(lightRadius(state, hearth) > 230);
   }

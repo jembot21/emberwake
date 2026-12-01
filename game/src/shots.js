@@ -1,4 +1,4 @@
-import { createHusk } from './creatures.js';
+import { createHusk, createAlphaHusk } from './creatures.js';
 import { swing } from './combat.js';
 import { drop } from './effects.js';
 import { eat } from './crafting.js';
@@ -39,22 +39,33 @@ export function stageShot(s, name) {
     s.banner = 'GATHER THE LAST LIGHT'; s.bannerTime = 8;
   }
   if (name === 'craft') {
-    s.craftOpen = true; s.player.spear = true; s.inventory.Wood = 6; s.inventory.Stone = 3;
+    s.craftOpen = true; s.player.spear = true; s.inventory.Wood = 38; s.inventory.Stone = 18;
     s.player.x = 1530; s.player.y = 1300; s.player.angle = -.4;
     s.structures.push({ kind: 'Torch', x: 1660, y: 1400, hp: 100 });
     s.banner = 'BUILD BEFORE THE DARK';
   }
   if (name === 'night') {
-    s.phase = 'Night'; s.phaseProgress = 38 / 85; s.time = 168; s.clock = 18; s.player.spear = true;
+    s.day = 5; s.nights = 4; s.waveDay = 5;
+    s.phase = 'Night'; s.phaseProgress = .03; s.time = 132.55; s.clock = 18; s.player.spear = true;
+    s.player.torch = true;
+    Object.assign(s.inventory, { Wood: 48, Stone: 26, Glowberries: 18, 'Raw Meat': 6, 'Cooked Meat': 12 });
     s.camera.y = 1320;
-    s.player.x = 1695; s.player.y = 1340; s.player.hp = 58; s.player.hunger = 23; s.player.angle = .1;
-    const recoil = createHusk(s, 1795, 1340); s.creatures.push(recoil);
+    s.player.x = 1695; s.player.y = 1340; s.player.hp = 82; s.player.hunger = 71; s.player.angle = .1;
+    const recoil = createAlphaHusk(s, 1795, 1340); recoil.angle = Math.PI; s.creatures.push(recoil);
     swing(s); s.player.swing = .15; s.shake = 0; s.hitstop = 0;
+    // A three-sided stockade leaves a visible eastern fighting entrance.
+    s.structures[1].x = 1480; s.structures[1].y = 1260;
+    s.structures[2].y = 1160; s.structures[3].y = 1160;
+    for (const [x, y] of [[1660, 1160], [1740, 1160], [1390, 1220], [1390, 1285], [1390, 1350], [1390, 1415], [1430, 1450], [1510, 1450], [1590, 1450], [1670, 1450]]) {
+      s.structures.push({ kind: 'Wall', x, y, hp: 150 });
+    }
+    s.structures.push({ kind: 'Torch', x: 1440, y: 1320, hp: 100 }, { kind: 'Torch', x: 1810, y: 1310, hp: 100 });
+    drop(s, 'Raw Meat', 1, 1760, 1395);
     s.creatures.push(createHusk(s, 1450, 1515), createHusk(s, 1780, 1170));
     const attacker = createHusk(s, 1820, 1430);
     attacker.mode = 'lunge'; attacker.timer = .18; attacker.angle = -2.5;
     s.creatures.push(attacker);
-    s.structures[0].fuel = 128; s.banner = 'HOLD THE LIGHT'; s.bannerTime = 8;
+    s.structures[0].fuel = 140; s.banner = 'DAY 05 · THE ALPHA AT THE GATE'; s.bannerTime = 8;
   }
   if (name === 'rain') {
     s.day = 3; s.nights = 2; s.phase = 'Day'; s.time = 48; s.rain = 1; s.clock = 22.7;

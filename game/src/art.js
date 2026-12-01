@@ -129,7 +129,10 @@ export function drawStructure(c, b, s, ghost = false) {
 }
 
 export function drawCreature(c, a, clock) {
-  c.save(); c.translate(a.x, a.y); shadow(c, 0, 0, a.kind === 'Hare' ? 15 : 29);
+  c.save(); c.translate(a.x, a.y);
+  const alpha = a.kind === 'Alpha Husk';
+  if (alpha) c.scale(2.2, 2.2);
+  shadow(c, 0, 0, a.kind === 'Hare' ? 15 : 29);
   const facing = Math.cos(a.angle) < 0 ? -1 : 1; c.scale(facing, 1);
   if (a.kind === 'Hare') {
     const hop = Math.max(0, Math.sin(a.hop || clock * 8)) * 4;
@@ -139,14 +142,18 @@ export function drawCreature(c, a, clock) {
     line(c, [[-7, -3], [0, -2], [8, -4]], '#a39f85', 3);
   } else {
     const flash = a.hitFlash > 0;
-    const body = flash ? '#fff1d2' : '#142324', limb = flash ? '#fff9e9' : '#172526';
+    const body = flash ? '#fff1d2' : alpha ? '#654c46' : '#142324', limb = flash ? '#fff9e9' : alpha ? '#493d3a' : '#172526';
     const walk = Math.sin(a.stride || 0) * 4;
     line(c, [[-17, -12], [-20 + walk, 5]], limb, 6); line(c, [[12, -12], [18 - walk, 5]], limb, 6);
     polygon(c, [[-25, -12], [-20, -29], [0, -35], [24, -30], [34, -20], [21, -13], [8, -10], [-7, -12]], body);
+    if (alpha) {
+      polygon(c, [[-23, -27], [-26, -44], [-17, -40], [-15, -51], [-6, -44], [0, -55], [7, -43], [16, -46], [21, -30], [9, -22], [0, -29], [-10, -25]], '#ded6b9');
+      line(c, [[-22, -24], [-9, -32], [1, -35]], '#fff0cf', 3);
+    }
     polygon(c, [[8, -27], [12, -46], [23, -34], [31, -42], [34, -21], [44, -15], [33, -10], [18, -16]], flash ? '#ffffff' : '#202e2b');
     line(c, [[-23, -22], [-37, -32], [-41, -27]], limb, 6);
     line(c, [[-12, -29], [2, -30], [10, -26]], '#516054', 2);
-    ellipse(c, 29, -27, 3, 2, '#ff9b50'); ellipse(c, 30, -27, 1, 1, '#fff0b3');
+    ellipse(c, 29, -27, alpha ? 4 : 3, alpha ? 3 : 2, alpha ? '#ffce65' : '#ff9b50'); ellipse(c, 30, -27, 1, 1, '#fff0b3');
     if (a.mode === 'windup') { line(c, [[15, -53], [20, -59], [25, -53]], '#f6aa64', 2); }
     if (a.mode === 'lunge') {
       line(c, [[17, -15], [40, -8], [49, -19]], '#89927b', 3);

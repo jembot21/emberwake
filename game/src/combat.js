@@ -15,18 +15,19 @@ export function swing(s) {
     const a = Math.atan2(target.y - p.y, target.x - p.x);
     if (Math.abs(angleDifference(a, p.angle)) > 1.15) continue;
     target.hp = Math.max(0, target.hp - damage); target.wobble = .3;
-    if (target.kind === 'Husk' || target.kind === 'Hare') {
+    const husk = target.kind === 'Husk' || target.kind === 'Alpha Husk';
+    if (husk || target.kind === 'Hare') {
       target.hitFlash = .14;
       target.vx = Math.cos(a) * 230; target.vy = Math.sin(a) * 230; target.stun = .4;
       label(s, String(damage), target.x, target.y - 25, '#ffcf91');
     }
-    burst(s, target.x, target.y - 15, target.kind === 'Rock' ? '#a1b8b3' : target.kind === 'Husk' ? '#d47451' : '#c2a66b');
+    burst(s, target.x, target.y - 15, target.kind === 'Rock' ? '#a1b8b3' : husk ? '#d47451' : '#c2a66b');
     hit = true;
     if (target.hp === 0) {
       if (target.kind === 'Tree') drop(s, 'Wood', 5, target.x, target.y);
       if (target.kind === 'Rock') drop(s, 'Stone', 4, target.x, target.y);
       if (target.kind === 'Bush' || target.kind === 'Hare') drop(s, 'Glowberries', 3, target.x, target.y);
-      if (target.kind === 'Husk') drop(s, 'Raw Meat', 2, target.x, target.y);
+      if (husk) drop(s, 'Raw Meat', 2, target.x, target.y);
       target.regrow = TUNING.regrow;
     }
   }

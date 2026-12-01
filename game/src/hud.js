@@ -24,7 +24,8 @@ export function drawCraft(c, s) {
   text(c, 'THE FIREKEEPER’S NOTES', x + 26, y + 30, 10, '#a7b79c');
   text(c, 'Fieldcraft', x + 26, y + 66, 34, '#f0dfb9', 'left', true);
   text(c, 'B / TAB  CLOSE', x + w - 22, y + 29, 10, '#a6b59f', 'right');
-  rule(c, x + 25, y + 85, w - 50);
+  text(c, 'SUPPLIES  ' + s.inventory.Wood + ' Wood  /  ' + s.inventory.Stone + ' Stone', x + 26, y + 85, 11, '#edcd8e');
+  rule(c, x + 25, y + 92, w - 50);
   RECIPES.forEach((recipe, i) => {
     const top = rowY + i * rowHeight, enabled = affordable(s, recipe) && !(recipe.kind === 'Spear' && s.player.spear);
     c.fillStyle = enabled ? '#34493c88' : '#1d302a88'; c.fillRect(x + 17, top - 7, w - 34, 65);
@@ -79,6 +80,12 @@ export function drawHud(c, s) {
     text(c, 'THE HEARTH', 44, 195, 9, '#a8b599');
     text(c, 'FIRE ' + Math.round(fire.fuel) + '/140', 44, 218, 16, '#f1c17f');
     c.fillStyle = '#29392d'; c.fillRect(44, 229, 205, 4); c.fillStyle = '#dda15e'; c.fillRect(44, 229, 205 * fire.fuel / 140, 4);
+  }
+  const alpha = s.creatures.find(a => a.kind === 'Alpha Husk' && distance(a, s.player) < 300);
+  if (alpha) {
+    panel(c, 28, 266, 238, 65, .9);
+    text(c, 'ALPHA HUSK', 44, 289, 17, '#ffcf91', 'left', true);
+    text(c, Math.ceil(alpha.hp) + ' HP · ASH-MANED · 2 MEAT', 44, 313, 10, '#e0d5b6');
   }
   text(c, 'M  ' + (s.muted ? 'SOUND OFF' : 'SOUND ON'), 1248, 696, 10, '#b7c0a7', 'right');
   hotbar(c, s);
