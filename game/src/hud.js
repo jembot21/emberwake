@@ -52,6 +52,12 @@ function hotbar(c, s) {
     text(c, compact, x + 41, top + 61, 10, '#d4d9bb', 'center');
     if (i !== 2) text(c, String(s.inventory[SLOTS[i]]), x + 71, top + 18, 12, '#f2dbac', 'right');
   }
+  if (s.player.torch) {
+    panel(c, 917, top, 82, 76, .92);
+    text(c, 'GEAR', 958, top + 15, 9, '#e1bd7f', 'center');
+    drawItem(c, 'Torch', 958, top + 35, .9);
+    text(c, 'Torch', 958, top + 61, 10, '#d4d9bb', 'center');
+  }
 }
 
 export function drawHud(c, s) {

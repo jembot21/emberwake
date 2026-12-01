@@ -16,6 +16,7 @@ export function swing(s) {
     if (Math.abs(angleDifference(a, p.angle)) > 1.15) continue;
     target.hp = Math.max(0, target.hp - damage); target.wobble = .3;
     if (target.kind === 'Husk' || target.kind === 'Hare') {
+      target.hitFlash = .14;
       target.vx = Math.cos(a) * 230; target.vy = Math.sin(a) * 230; target.stun = .4;
       label(s, String(damage), target.x, target.y - 25, '#ffcf91');
     }

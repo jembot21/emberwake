@@ -1,6 +1,6 @@
 import { createHusk } from './creatures.js';
 import { swing } from './combat.js';
-import { drop, updateEffects, label } from './effects.js';
+import { drop } from './effects.js';
 import { eat } from './crafting.js';
 
 // These arrangements only change ordinary state. Rendering follows the play path.
@@ -25,12 +25,18 @@ export function stageShot(s, name) {
   s.nodes.push({ kind: 'Bush', x: 1370, y: 1390, hp: 60, maxHp: 60, variant: .7, wobble: 0 });
   s.creatures = [{ kind: 'Hare', x: 1510, y: 1435, hp: 20, angle: 0, hop: 1.3, timer: 2 }];
   if (name === 'cover') {
-    swing(s);
-    drop(s, 'Wood', 1, s.player.x + 4, s.player.y);
-    updateEffects(s, .2); updateEffects(s, .01);
-    if (!s.texts.some(t => t.text === '+1 Wood')) label(s, '+1 Wood', 1710, 1208);
-    s.creatures.push(createHusk(s, 1810, 1330));
-    s.player.swing = .14; s.hitstop = 0; s.shake = 0;
+    s.phase = 'Dusk'; s.time = 119; s.phaseProgress = .56; s.clock = 16.4;
+    s.camera.y = 1330;
+    Object.assign(s.player, { x: 1655, y: 1335, spear: true, torch: true, hunger: 94, angle: -.15 });
+    s.structures[0].fuel = 128;
+    s.structures.push({ kind: 'Torch', x: 1690, y: 1175, hp: 100 });
+    s.creatures = [[1830, 1340], [1720, 1530], [1350, 1430]].map(([x, y]) => {
+      const husk = createHusk(s, x, y);
+      husk.angle = Math.atan2(s.player.y - y, s.player.x - x);
+      husk.mode = 'prowl'; husk.stride = x * .02;
+      return husk;
+    });
+    s.banner = 'GATHER THE LAST LIGHT'; s.bannerTime = 8;
   }
   if (name === 'craft') {
     s.craftOpen = true; s.player.spear = true; s.inventory.Wood = 6; s.inventory.Stone = 3;
@@ -39,11 +45,15 @@ export function stageShot(s, name) {
     s.banner = 'BUILD BEFORE THE DARK';
   }
   if (name === 'night') {
-    s.phase = 'Night'; s.time = 168; s.clock = 18; s.player.spear = true;
+    s.phase = 'Night'; s.phaseProgress = 38 / 85; s.time = 168; s.clock = 18; s.player.spear = true;
+    s.camera.y = 1320;
     s.player.x = 1695; s.player.y = 1340; s.player.hp = 58; s.player.hunger = 23; s.player.angle = .1;
     const recoil = createHusk(s, 1795, 1340); s.creatures.push(recoil);
     swing(s); s.player.swing = .15; s.shake = 0; s.hitstop = 0;
     s.creatures.push(createHusk(s, 1450, 1515), createHusk(s, 1780, 1170));
+    const attacker = createHusk(s, 1820, 1430);
+    attacker.mode = 'lunge'; attacker.timer = .18; attacker.angle = -2.5;
+    s.creatures.push(attacker);
     s.structures[0].fuel = 128; s.banner = 'HOLD THE LIGHT'; s.bannerTime = 8;
   }
   if (name === 'rain') {

@@ -1,5 +1,6 @@
 import { shorePath } from './terrain.js';
 import { lightRadius, sheltered } from './firelight.js';
+import { hash } from './random.js';
 
 function ellipse(c, x, y, rx, ry, color) {
   c.fillStyle = color; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.fill();
@@ -26,10 +27,18 @@ export function drawGround(c, s, bounds) {
   ellipse(c, 1600, 1300, 225, 140, s.rain > .2 ? '#555c4877' : '#89755144');
   for (const d of s.ground) {
     if (d.x < bounds.x - 10 || d.x > bounds.x + bounds.w + 10 || d.y < bounds.y - 10 || d.y > bounds.y + bounds.h + 10) continue;
-    if (d.kind < .4) {
-      line(c, [[d.x - 3, d.y], [d.x, d.y - d.size], [d.x + 2, d.y]], '#83916a66', 1);
-    } else if (d.kind < .8) ellipse(c, d.x, d.y, d.size, d.size * .45, '#9ca18a40');
-    else { line(c, [[d.x, d.y], [d.x + d.size, d.y + 2]], '#bfb58a55', 1); }
+    if (d.kind < .52) {
+      for (let blade = -1; blade <= 1; blade++) {
+        line(c, [[d.x, d.y], [d.x + blade * 4, d.y - d.size * (blade ? 1.1 : 1.8)]], blade ? '#84976a77' : '#b0b17b88', 1);
+      }
+    } else if (d.kind < .82) {
+      ellipse(c, d.x + 2, d.y + 2, d.size + 1, d.size * .5, '#162c2b55');
+      polygon(c, [[d.x - d.size, d.y], [d.x - 1, d.y - d.size * .7], [d.x + d.size, d.y - 1], [d.x + 2, d.y + 2]], '#87908488');
+      line(c, [[d.x - d.size, d.y], [d.x - 1, d.y - d.size * .7], [d.x + 2, d.y - 2]], '#c1c2a566', 1);
+    } else {
+      ellipse(c, d.x, d.y, d.size * 3, d.size, '#283d3544');
+      for (let fleck = 0; fleck < 3; fleck++) ellipse(c, d.x + fleck * 3 - 3, d.y + fleck % 2, 1.3, .6, '#c5c0a266');
+    }
   }
 }
 
@@ -82,6 +91,14 @@ export function drawStructure(c, b, s, ghost = false) {
       const flicker = Math.sin(s.clock * 9) * 4;
       polygon(c, [[-16, -5], [-12, -25], [-5, -17], [1, -50 - flicker], [10, -29], [10, -16], [18, -26], [15, -4], [0, 4]], '#ef8d3f');
       polygon(c, [[-8, -5], [-4, -24], [2, -15], [5, -34 + flicker], [10, -10], [4, 2]], '#ffdc82');
+      // Analytic embers animate during play and remain populated in frozen takes.
+      for (let i = 0; i < 16; i++) {
+        const age = (s.clock * .48 + i * .173) % 1;
+        const x = Math.sin(i * 7.3 + age * 5) * (8 + age * 18) + age * 12;
+        c.globalAlpha = (1 - age) * .85;
+        ellipse(c, x, -18 - age * 105, i % 3 ? 1.2 : 2, 1.8, i % 2 ? '#ffd78c' : '#ff9b48');
+      }
+      c.globalAlpha = ghost ? .55 : 1;
     }
   } else if (b.kind === 'Tent') {
     line(c, [[-66, 16], [-31, -54], [21, -54], [65, 17]], '#433b2b', 3);
@@ -121,14 +138,21 @@ export function drawCreature(c, a, clock) {
     ellipse(c, -13, -11 - hop, 5, 5, '#e4dac2'); ellipse(c, 16, -18 - hop, 1.5, 1.5, '#282f29');
     line(c, [[-7, -3], [0, -2], [8, -4]], '#a39f85', 3);
   } else {
+    const flash = a.hitFlash > 0;
+    const body = flash ? '#fff1d2' : '#142324', limb = flash ? '#fff9e9' : '#172526';
     const walk = Math.sin(a.stride || 0) * 4;
-    line(c, [[-17, -12], [-20 + walk, 5]], '#172526', 6); line(c, [[12, -12], [18 - walk, 5]], '#172526', 6);
-    polygon(c, [[-25, -12], [-20, -29], [0, -35], [24, -30], [34, -20], [21, -13], [8, -10], [-7, -12]], '#142324');
-    polygon(c, [[8, -27], [12, -46], [23, -34], [31, -42], [34, -21], [44, -15], [33, -10], [18, -16]], '#202e2b');
-    line(c, [[-23, -22], [-37, -32], [-41, -27]], '#172425', 6);
+    line(c, [[-17, -12], [-20 + walk, 5]], limb, 6); line(c, [[12, -12], [18 - walk, 5]], limb, 6);
+    polygon(c, [[-25, -12], [-20, -29], [0, -35], [24, -30], [34, -20], [21, -13], [8, -10], [-7, -12]], body);
+    polygon(c, [[8, -27], [12, -46], [23, -34], [31, -42], [34, -21], [44, -15], [33, -10], [18, -16]], flash ? '#ffffff' : '#202e2b');
+    line(c, [[-23, -22], [-37, -32], [-41, -27]], limb, 6);
     line(c, [[-12, -29], [2, -30], [10, -26]], '#516054', 2);
     ellipse(c, 29, -27, 3, 2, '#ff9b50'); ellipse(c, 30, -27, 1, 1, '#fff0b3');
     if (a.mode === 'windup') { line(c, [[15, -53], [20, -59], [25, -53]], '#f6aa64', 2); }
+    if (a.mode === 'lunge') {
+      line(c, [[17, -15], [40, -8], [49, -19]], '#89927b', 3);
+      for (let i = 0; i < 3; i++) line(c, [[-42 - i * 6, -18 + i * 8], [-64 - i * 6, -14 + i * 8]], '#c7c7a355', 2);
+      line(c, [[43, -23], [52, -19], [49, -10]], '#f5ba79', 2);
+    }
   }
   c.restore();
 }
@@ -172,6 +196,10 @@ export function drawItem(c, name, x, y, size = 1) {
     line(c, [[-7, -7], [0, -10], [7, -7]], '#8ca576', 2);
   } else if (name === 'Spear') {
     line(c, [[-14, 12], [12, -12]], '#b9a071', 3); polygon(c, [[8, -13], [18, -18], [14, -7]], '#d0d7c1');
+  } else if (name === 'Torch') {
+    line(c, [[-6, 12], [3, -6]], '#b99b69', 4);
+    polygon(c, [[-2, -5], [1, -17], [5, -23], [9, -10], [6, -3]], '#f6ac54');
+    ellipse(c, 4, -8, 3, 5, '#ffe4a2');
   } else {
     ellipse(c, 0, 0, 13, 9, name === 'Raw Meat' ? '#c6796d' : '#a97444');
     line(c, [[-5, -2], [4, 3]], name === 'Raw Meat' ? '#efc1a0' : '#e1ad69', 3);
@@ -184,8 +212,26 @@ export function drawFireGlow(c, s, b) {
   const radius = lightRadius(s, b);
   if (!radius) return;
   const glow = c.createRadialGradient(b.x, b.y, 6, b.x, b.y, radius);
-  glow.addColorStop(0, '#ffb85538'); glow.addColorStop(.42, '#e7a65218'); glow.addColorStop(1, '#e7a65200');
+  glow.addColorStop(0, '#ffd48c66'); glow.addColorStop(.25, '#ffb85538'); glow.addColorStop(.65, '#e7a65216'); glow.addColorStop(1, '#e7a65200');
   c.fillStyle = glow; c.fillRect(b.x - radius, b.y - radius, radius * 2, radius * 2);
+}
+
+export function drawAtmosphere(c, s, width, height) {
+  const night = s.phase === 'Night' ? .65 + .35 * Math.min(1, s.phaseProgress * 8) : s.phase === 'Dusk' ? s.phaseProgress * .65 : s.phase === 'Dawn' ? 1 - s.phaseProgress : 0;
+  c.save();
+  // A sparse celestial veil, strongest at the distant upper edge of the field.
+  for (let i = 0; i < 95 && night > 0; i++) {
+    const x = hash(i, 17, s.seed) * width, y = hash(i, 31, s.seed) * height * .65;
+    c.globalAlpha = night * (1 - s.rain * .9) * (1 - y / height) * (.22 + .18 * Math.sin(s.clock * .7 + i));
+    ellipse(c, x, y, i % 11 ? .75 : 1.4, i % 11 ? .75 : 1.4, '#d2e5e2');
+  }
+  for (let i = 0; i < 62; i++) {
+    const x = (hash(i, 53, s.seed) * width + s.clock * (5 + i % 4)) % width;
+    const y = ((hash(i, 79, s.seed) * height - s.clock * (3 + i % 3)) % height + height) % height;
+    c.globalAlpha = (.12 + hash(i, 97, s.seed) * .22) * (1 - s.rain * .7);
+    ellipse(c, x + Math.sin(s.clock * .3 + i) * 9, y, i % 7 ? 1 : 1.7, .8, '#d9c99f');
+  }
+  c.restore();
 }
 
 export function drawWeather(c, s, width, height) {

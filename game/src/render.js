@@ -1,5 +1,5 @@
 import { VIEW } from './config.js';
-import { drawGround, drawNode, drawCreature, drawPlayer, drawStructure, drawItem, drawFireGlow, drawWeather } from './art.js';
+import { drawGround, drawNode, drawCreature, drawPlayer, drawStructure, drawItem, drawFireGlow, drawWeather, drawAtmosphere } from './art.js';
 import { drawDarkness } from './firelight.js';
 import { drawHud, drawScreen } from './hud.js';
 import { canPlace } from './crafting.js';
@@ -30,14 +30,15 @@ export function render(ctx, s) {
   ctx.globalAlpha = 1; ctx.restore();
   drawDarkness(ctx, s, w, h, ox, oy);
   drawWeather(ctx, s, w, h);
+  drawAtmosphere(ctx, s, w, h);
   ctx.save(); ctx.translate(ox, oy);
   for (const t of s.texts) {
-    ctx.globalAlpha = Math.min(1, t.life * 2); ctx.font = 'bold 15px ui-monospace, monospace'; ctx.textAlign = 'center';
-    ctx.lineWidth = 4; ctx.strokeStyle = '#1a2928'; ctx.strokeText(t.text, t.x, t.y); ctx.fillStyle = t.color; ctx.fillText(t.text, t.x, t.y);
+    ctx.globalAlpha = Math.min(1, t.life * 2); ctx.font = 'bold ' + (/^-?\d+$/.test(t.text) ? 22 : 16) + 'px ui-monospace, monospace'; ctx.textAlign = 'center';
+    ctx.lineJoin = 'round'; ctx.lineWidth = 5; ctx.strokeStyle = '#101b20'; ctx.strokeText(t.text, t.x, t.y); ctx.fillStyle = t.color; ctx.fillText(t.text, t.x, t.y);
   }
   ctx.restore();
   const vignette = ctx.createRadialGradient(640, 330, 240, 640, 360, 760);
-  vignette.addColorStop(0, '#07141500'); vignette.addColorStop(1, '#07141566');
+  vignette.addColorStop(0, '#07141500'); vignette.addColorStop(.6, '#07141512'); vignette.addColorStop(1, '#07141570');
   ctx.fillStyle = vignette; ctx.fillRect(0, 0, w, h);
   if (s.screen !== 'title') drawHud(ctx, s);
   drawScreen(ctx, s);

@@ -19,6 +19,7 @@ function spawnWave(s) {
 export function updateCreatures(s, dt) {
   if (s.phase === 'Night' && s.waveDay !== s.day) spawnWave(s);
   for (const c of s.creatures) {
+    c.hitFlash = Math.max(0, (c.hitFlash || 0) - dt);
     c.timer -= dt; c.stun = Math.max(0, (c.stun || 0) - dt);
     c.stride = (c.stride || 0) + dt * 10;
     if (c.vx || c.vy) {

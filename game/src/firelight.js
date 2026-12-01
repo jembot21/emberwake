@@ -20,7 +20,8 @@ export function updateFires(s, dt) {
 }
 
 export function drawDarkness(ctx, s, width, height, offsetX, offsetY) {
-  const darkness = s.phase === 'Night' ? .91 : s.phase === 'Dusk' ? .35 : s.phase === 'Dawn' ? .2 : .025;
+  const progress = s.phaseProgress || 0;
+  const darkness = s.phase === 'Night' ? .78 + .16 * Math.min(1, progress * 8) : s.phase === 'Dusk' ? .35 + progress * .43 : s.phase === 'Dawn' ? .94 - progress * .74 : .025;
   ctx.save();
   // Gradient tiles form a light field without erasing the already drawn world.
   const tile = 16;

@@ -5,9 +5,17 @@ import { buildDossier } from './vendor/makefun-game.ts';
 
 const repository = dirname(fileURLToPath(import.meta.url));
 const destination = resolve(process.env.MAKEFUN_OUTPUT_DIR || join(repository, 'out'));
+const shots = JSON.parse(readFileSync(join(repository, 'shots.json'), 'utf8'));
+
+function verifyScreenshots(root) {
+  for (const shot of shots) {
+    const screenshot = join(root, 'screenshots', shot.name);
+    if (!existsSync(screenshot)) throw new Error('Missing expected screenshot: ' + screenshot);
+  }
+}
 
 // Walk the two public trees explicitly so packaging never depends on a shell.
-function copyTree(source: string, target: string): void {
+function copyTree(source, target) {
   mkdirSync(target, { recursive: true });
   for (const entry of readdirSync(source, { withFileTypes: true })) {
     const from = join(source, entry.name), to = join(target, entry.name);
@@ -17,9 +25,12 @@ function copyTree(source: string, target: string): void {
   }
 }
 
+verifyScreenshots(repository);
 mkdirSync(destination, { recursive: true });
 copyTree(join(repository, 'game'), join(destination, 'game'));
 copyTree(join(repository, 'screenshots'), join(destination, 'screenshots'));
+verifyScreenshots(destination);
+console.log('Build info: EMBERWAKE · ' + shots.length + ' staged shots');
 const dossier = buildDossier(repository, { title: 'EMBERWAKE', text_max_bytes: 4 * 1024 * 1024 });
 writeFileSync(join(destination, 'dossier.json'), dossier);
 const written = readFileSync(join(destination, 'dossier.json'));
